@@ -2,73 +2,171 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Historia Clínica - {{ paciente.nombre }}</title>
+    <title>Ficha de Paciente - {{ paciente.nombre }}</title>
     <style>
-        body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+        body { font-family: system-ui, sans-serif; max-width: 960px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
         h1, h2 { color: #1b4965; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.75rem 1.2rem; border-radius: 8px; margin-bottom: 1.2rem; }
+        .topbar button { background: #dc2626; padding: 0.4rem 0.8rem; font-size: 0.85rem; }
         .card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
         .alerta { background: #fff3cd; border-left: 4px solid #d97706; padding: 0.75rem; margin-top: 0.8rem; }
-        .entrada { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
-        input, textarea, button { padding: 0.55rem; font-size: 0.95rem; border-radius: 4px; border: 1px solid #ccc; width: 100%; box-sizing: border-box; }
+        .restringido { background: #e9ecef; border-left: 4px solid #6c757d; padding: 1rem; color: #495057; }
+        .entrada { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 1rem; margin-bottom: 1rem; page-break-inside: avoid; }
+        input, select, textarea, button { padding: 0.55rem; font-size: 0.95rem; border-radius: 4px; border: 1px solid #ccc; width: 100%; box-sizing: border-box; }
         button { background: #1b4965; color: #fff; border: none; cursor: pointer; width: auto; padding: 0.6rem 1.2rem; }
+        .btn-imprimir { background: #2d6a4f; }
         .campo { margin-bottom: 0.8rem; }
         .filtros { margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
+        .badge { display: inline-block; padding: 0.25rem 0.6rem; border-radius: 12px; font-size: 0.85rem; font-weight: 600; }
+        .socio-ok { background: #d1fae5; color: #065f46; }
+        .unico-ok { background: #dbeafe; color: #1e40af; }
+        .vencido { background: #fee2e2; color: #991b1b; }
+        .renovar-box { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid #dee2e6; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+        .barra-superior { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+        .solo-impresion { display: none; }
+
+        @media print {
+            body { margin: 0; padding: 0; max-width: 100%; font-size: 12pt; }
+            .no-imprimir { display: none !important; }
+            .solo-impresion { display: block !important; }
+            .card { background: #fff; border: 1px solid #999; }
+            .aviso-ley {
+                margin-top: 2rem;
+                padding: 0.9rem;
+                border: 1px solid #333;
+                background: #f4f4f4;
+                font-size: 10pt;
+                line-height: 1.4;
+                page-break-inside: avoid;
+            }
+        }
     </style>
 </head>
 <body>
-    <p><a href="/">← Volver al buscador</a></p>
-
-    <div class="card">
-        <h1>{{ paciente.nombre }} <small>({{ paciente.especie }} - {{ paciente.raza }})</small></h1>
-        <p><strong>Propietario:</strong> {{ paciente.dueno }} | <strong>Teléfono:</strong> {{ paciente.telefono }}</p>
-        {% if paciente.alergias_notas %}
-            <div class="alerta"><strong>Alerta médica:</strong> {{ paciente.alergias_notas }}</div>
-        {% endif %}
-    </div>
-
-    <div class="card">
-        <h2>Nueva Evolución Clínica</h2>
-        <form method="post" action="/paciente/{{ paciente.id }}/historia">
-            <div style="display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.8rem;" class="campo">
-                <input type="date" name="fecha_consulta" value="{{ hoy }}" required>
-                <input type="number" step="0.01" name="peso_kg" placeholder="Peso (kg)">
-                <input type="text" name="motivo" placeholder="Motivo de consulta *" required>
-            </div>
-            <div class="campo">
-                <textarea name="diagnostico" rows="2" placeholder="Diagnóstico *" required></textarea>
-            </div>
-            <div class="campo">
-                <textarea name="tratamiento" rows="2" placeholder="Tratamiento / Medicación *" required></textarea>
-            </div>
-            <button type="submit">Agregar a la Historia</button>
+    <div class="topbar no-imprimir">
+        <div>
+            <strong>{{ user.nombre_completo }}</strong>
+            ({{ 'Veterinario' if user.rol == 'VET' else 'Administrativo' }})
+        </div>
+        <form method="post" action="/logout" style="margin: 0;">
+            <button type="submit">Cerrar sesión</button>
         </form>
     </div>
 
-    <div class="filtros">
-        <h2>
-            {% if ver_todo == 1 %}
-                Historial Completo (Todas las fechas)
-            {% else %}
-                Historia Clínica (Últimos 5 años)
-            {% endif %}
-        </h2>
-        {% if ver_todo == 1 %}
-            <a href="/paciente/{{ paciente.id }}">Mostrar solo últimos 5 años</a>
-        {% else %}
-            <a href="/paciente/{{ paciente.id }}?ver_todo=1">Ver archivo histórico (&gt; 5 años)</a>
+    <div class="barra-superior no-imprimir">
+        <a href="/">← Volver al buscador</a>
+        {% if user.rol == 'VET' %}
+            <button type="button" class="btn-imprimir" onclick="window.print()">Imprimir Historia Clínica</button>
         {% endif %}
     </div>
 
-    {% for h in historias %}
-    <div class="entrada">
-        <strong>Fecha: {{ h.fecha_consulta }}</strong>
-        {% if h.peso_kg %} | <span>Peso: {{ h.peso_kg }} kg</span>{% endif %}
-        <p><strong>Motivo:</strong> {{ h.motivo }}</p>
-        <p><strong>Diagnóstico:</strong> {{ h.diagnostico }}</p>
-        <p><strong>Tratamiento:</strong> {{ h.tratamiento }}</p>
+    <div class="card">
+        <h1>{{ paciente.nombre }} <small>({{ paciente.especie }} - {{ paciente.raza }})</small></h1>
+        <p>
+            <strong>Propietario / Tenedor responsable:</strong> {{ paciente.dueno }} |
+            <strong>C.I.:</strong> {{ paciente.cedula }} |
+            <strong>Teléfono:</strong> {{ paciente.telefono }}
+        </p>
+
+        {% if user.rol == 'ADMIN' %}
+            <p>
+                <strong>Estado del plan:</strong>
+                {% if paciente.tipo_cliente == 'SOCIO' %}
+                    {% if paciente.dias_restantes >= 0 %}
+                        <span class="badge socio-ok">Socio Mensual - Al día (último pago: {{ paciente.fecha_ultimo_pago }})</span>
+                    {% else %}
+                        <span class="badge vencido">Socio Mensual - Cuota vencida (último pago: {{ paciente.fecha_ultimo_pago }})</span>
+                    {% endif %}
+                {% else %}
+                    {% if paciente.dias_restantes >= 0 %}
+                        <span class="badge unico-ok">Pago Único - Vigente, quedan {{ paciente.dias_restantes }} días (pagó el {{ paciente.fecha_ultimo_pago }})</span>
+                    {% else %}
+                        <span class="badge vencido">Pago Único - Vencido hace {{ paciente.dias_restantes * -1 }} días (pagó el {{ paciente.fecha_ultimo_pago }})</span>
+                    {% endif %}
+                {% endif %}
+            </p>
+
+            <form method="post" action="/propietario/{{ paciente.propietario_id }}/renovar" class="renovar-box">
+                <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
+                <select name="tipo_cliente" style="width: auto;">
+                    <option value="SOCIO" {% if paciente.tipo_cliente == 'SOCIO' %}selected{% endif %}>Socio Mensual</option>
+                    <option value="PAGO_UNICO" {% if paciente.tipo_cliente == 'PAGO_UNICO' %}selected{% endif %}>Pago Único (30 días)</option>
+                </select>
+                <button type="submit">Registrar pago hoy (Renovar 30 días)</button>
+            </form>
+        {% endif %}
+
+        {% if user.rol == 'VET' %}
+            {% if paciente.alergias_notas %}
+                <div class="alerta"><strong>Alerta médica:</strong> {{ paciente.alergias_notas }}</div>
+            {% endif %}
+            <form method="post" action="/paciente/{{ paciente.id }}/alerta" class="renovar-box no-imprimir">
+                <input type="text" name="alergias_notas" value="{{ paciente.alergias_notas }}" placeholder="Alergias o notas médicas importantes..." style="flex: 1;">
+                <button type="submit">Guardar alerta médica</button>
+            </form>
+        {% endif %}
     </div>
+
+    {% if user.rol == 'VET' %}
+        <div class="card no-imprimir">
+            <h2>Nueva Evolución Clínica</h2>
+            <form method="post" action="/paciente/{{ paciente.id }}/historia">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.8rem;" class="campo">
+                    <input type="date" name="fecha_consulta" value="{{ hoy }}" required>
+                    <input type="number" step="0.01" name="peso_kg" placeholder="Peso (kg)">
+                    <input type="text" name="motivo" placeholder="Motivo de consulta *" required>
+                </div>
+                <div class="campo">
+                    <textarea name="diagnostico" rows="2" placeholder="Diagnóstico *" required></textarea>
+                </div>
+                <div class="campo">
+                    <textarea name="tratamiento" rows="2" placeholder="Tratamiento / Medicación *" required></textarea>
+                </div>
+                <button type="submit">Agregar a la Historia</button>
+            </form>
+        </div>
+
+        <div class="filtros">
+            <h2>
+                {% if ver_todo == 1 %}
+                    Historial Completo (Todas las fechas)
+                {% else %}
+                    Historia Clínica (Últimos 5 años)
+                {% endif %}
+            </h2>
+            <div class="no-imprimir">
+                {% if ver_todo == 1 %}
+                    <a href="/paciente/{{ paciente.id }}">Mostrar solo últimos 5 años</a>
+                {% else %}
+                    <a href="/paciente/{{ paciente.id }}?ver_todo=1">Ver archivo histórico (&gt; 5 años)</a>
+                {% endif %}
+            </div>
+        </div>
+
+        {% for h in historias %}
+        <div class="entrada">
+            <strong>Fecha: {{ h.fecha_consulta }}</strong>
+            {% if h.peso_kg %} | <span>Peso: {{ h.peso_kg }} kg</span>{% endif %}
+            | <small>Atendió: {{ h.veterinario_nombre }}</small>
+            <p><strong>Motivo:</strong> {{ h.motivo }}</p>
+            <p><strong>Diagnóstico:</strong> {{ h.diagnostico }}</p>
+            <p><strong>Tratamiento:</strong> {{ h.tratamiento }}</p>
+        </div>
+        {% else %}
+            <p>No hay registros clínicos en este rango de fechas.</p>
+        {% endfor %}
+
+        <div class="solo-impresion aviso-ley">
+            <strong>Constancia Legal – Ley N° 18.471 (Protección, Bienestar y Tenencia de Animales):</strong><br>
+            El registro de la Cédula de Identidad del propietario/tenedor responsable (C.I.: <strong>{{ paciente.cedula }}</strong>)
+            y la conservación de la presente historia clínica se realizan en cumplimiento de las disposiciones vigentes de la
+            <strong>Ley N° 18.471</strong> y su normativa reglamentaria sobre tenencia responsable de animales.<br>
+            <small>Fecha de emisión: {{ hoy }}</small>
+        </div>
     {% else %}
-        <p>No hay registros clínicos en este rango de fechas.</p>
-    {% endfor %}
+        <div class="restringido">
+            <strong>Información clínica restringida:</strong> Su perfil administrativo solo permite gestionar datos de propietarios, mascotas y vigencia de pagos. Las historias clínicas son visibles únicamente para médicos veterinarios.
+        </div>
+    {% endif %}
 </body>
 </html>

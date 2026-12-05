@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Panel de Administración de Roles</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 960px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.8rem 1.2rem; border-radius: 8px; margin-bottom: 1.5rem; }
+        .topbar a { color: #fff; margin-right: 1rem; text-decoration: none; font-size: 0.9rem; }
+        .topbar button { background: #dc2626; padding: 0.4rem 0.8rem; border: none; color: #fff; border-radius: 4px; cursor: pointer; }
+        .card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.7rem; }
+        input, select, button { padding: 0.55rem; border-radius: 4px; border: 1px solid #ccc; }
+        button { background: #1b4965; color: #fff; border: none; cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+        th, td { padding: 0.7rem; border-bottom: 1px solid #ddd; text-align: left; }
+        th { background: #e9ecef; }
+        .msg { background: #d1fae5; color: #065f46; padding: 0.6rem; border-radius: 4px; margin-bottom: 1rem; }
+        .err { background: #fee2e2; color: #991b1b; padding: 0.6rem; border-radius: 4px; margin-bottom: 1rem; }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <div><strong>{{ user.nombre_completo }}</strong> (Administrador de Sistema)</div>
+        <div style="display: flex; align-items: center;">
+            <a href="/cambiar-password">Cambiar mi contraseña</a>
+            <form method="post" action="/logout" style="margin: 0;">
+                <button type="submit">Cerrar sesión</button>
+            </form>
+        </div>
+    </div>
+
+    <h1>Gestión de Usuarios y Roles</h1>
+    {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+    {% if error %}<div class="err">{{ error }}</div>{% endif %}
+
+    <div class="card">
+        <h3>Crear Nuevo Usuario</h3>
+        <form method="post" action="/admin/usuarios/nuevo">
+            <div class="grid">
+                <input type="text" name="username" placeholder="Usuario (ej: jperez)" required>
+                <input type="text" name="nombre_completo" placeholder="Nombre completo" required>
+                <input type="password" name="password" placeholder="Contraseña inicial" minlength="4" required>
+                <select name="rol" required>
+                    <option value="ADMIN">Administrativo (Recepción / Pagos)</option>
+                    <option value="VET">Veterinario (Historias Clínicas)</option>
+                </select>
+            </div>
+            <button type="submit" style="margin-top: 0.8rem;">Crear Usuario</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3>Usuarios Registrados</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Usuario</th>
+                    <th>Nombre</th>
+                    <th>Rol Actual</th>
+                    <th>Asignar Rol</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in usuarios %}
+                <tr>
+                    <td><strong>{{ u.username }}</strong></td>
+                    <td>{{ u.nombre_completo }}</td>
+                    <td>
+                        {% if u.rol == 'SUPERADMIN' %}Superadmin
+                        {% elif u.rol == 'ADMIN' %}Administrativo
+                        {% else %}Veterinario{% endif %}
+                    </td>
+                    <td>
+                        {% if u.rol == 'SUPERADMIN' %}
+                            <small>Rol protegido</small>
+                        {% else %}
+                            <form method="post" action="/admin/usuarios/{{ u.id }}/rol" style="display: flex; gap: 0.5rem;">
+                                <select name="rol">
+                                    <option value="ADMIN" {% if u.rol == 'ADMIN' %}selected{% endif %}>Administrativo</option>
+                                    <option value="VET" {% if u.rol == 'VET' %}selected{% endif %}>Veterinario</option>
+                                </select>
+                                <button type="submit">Guardar</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

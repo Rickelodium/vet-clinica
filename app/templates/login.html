@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Iniciar Sesión - Clínica Veterinaria</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #eef2f6; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .login-box { background: #fff; padding: 2rem; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); width: 100%; max-width: 360px; }
+        h1 { color: #1b4965; font-size: 1.4rem; margin-top: 0; text-align: center; }
+        input { width: 100%; padding: 0.65rem; margin-bottom: 1rem; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 0.95rem; }
+        button { width: 100%; padding: 0.7rem; background: #1b4965; color: #fff; border: none; border-radius: 5px; font-size: 1rem; cursor: pointer; }
+        button:hover { background: #13354a; }
+        .error { background: #fee2e2; color: #991b1b; padding: 0.65rem; border-radius: 5px; margin-bottom: 1rem; font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <div class="login-box">
+        <h1>Clínica Veterinaria</h1>
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+        <form method="post" action="/login">
+            <input type="text" name="username" placeholder="Usuario" required autofocus>
+            <input type="password" name="password" placeholder="Contraseña" required>
+            <button type="submit">Ingresar</button>
+        </form>
+    </div>
+</body>
+</html>
