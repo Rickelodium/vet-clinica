@@ -1,120 +1,121 @@
-# Sistema de Gestión para Clínica Veterinaria
+# 🐾 Sistema de Gestión para Clínica Veterinaria (VetsLAN)
 
-Software web libre y gratuito para la gestión diaria de clínicas veterinarias, desarrollado con **FastAPI**, **MariaDB/MySQL**, **Jinja2** y **Docker**.
+<p align="center">
+  <b>Software libre, seguro y autohospedado para la gestión integral de clínicas veterinarias en red local.</b>
+</p>
 
-Este proyecto nace con el objetivo de facilitar el trabajo de los equipos veterinarios y ayudar a mejorar la calidad de vida de los animales, sin costos de licencia ni dependencias comerciales.
-
----
-
-## ¿Por qué existen diferentes usuarios y roles?
-
-En una clínica veterinaria trabajan personas con tareas muy distintas. Para proteger la privacidad de los datos, evitar errores accidentales y mantener un registro claro de quién hizo cada acción, **cada integrante del equipo debe ingresar con su propio usuario y contraseña**.
-
-El sistema divide el acceso en **3 roles estrictamente separados**:
-
-### 1. Administrador del Sistema (`SUPERADMIN`)
-* **¿Quién lo usa?** El dueño de la clínica o la persona encargada de la informática.
-* **¿Qué puede hacer?** Crear cuentas de usuario para el personal, asignar o cambiar sus roles (`ADMIN` o `VET`) y **restablecer contraseñas olvidadas** generando una clave temporal segura.
-* **¿Qué NO ve?** No accede a la caja diaria ni a las historias clínicas. Su función es exclusivamente mantener el orden y la seguridad de las cuentas.
-
-### 2. Personal Administrativo / Recepción (`ADMIN`)
-* **¿Quién lo usa?** Recepcionistas y personal de caja o administración.
-* **¿Qué puede hacer?**
-  * Dar de alta nuevos propietarios (con cédula y teléfono) y sus mascotas.
-  * Buscar pacientes por nombre, dueño, cédula o teléfono.
-  * Gestionar cobros y renovaciones mensuales diferenciando **Socios** y **Pagos Únicos**.
-  * Ver el resumen de caja (cuotas vigentes vs. vencidas) y la lista de clientes próximos a vencer (5 días o menos) para poder avisarles.
-* **¿Qué NO puede hacer?** No puede ver, crear ni modificar historias clínicas ni alertas médicas. Esto garantiza que la información médica sea manejada solo por profesionales.
-
-### 3. Médicos Veterinarios (`VET`)
-* **¿Quién lo usa?** Los profesionales veterinarios que atienden en consultorio.
-* **¿Qué puede hacer?**
-  * Buscar pacientes y revisar su ficha médica.
-  * Consultar el historial clínico de los últimos **5 años** (con opción de ver el historial completo).
-  * Registrar nuevas consultas (fecha, motivo, diagnóstico, tratamiento y peso). Cada consulta queda firmada automáticamente con el nombre del veterinario que inició sesión.
-  * Actualizar el recuadro de **alertas y alergias** del paciente.
-* **¿Qué NO puede hacer?** No ve montos, estados de deuda ni movimientos de caja, para poder enfocarse 100% en la atención del animal.
+<p align="center">
+  <img src="https://img.shields.io/badge/FastAPI-0.100%2B-005571?style=flat-square&logo=fastapi" alt="FastAPI">
+  <img src="https://img.shields.io/badge/MariaDB-11-003545?style=flat-square&logo=mariadb" alt="MariaDB">
+  <img src="https://img.shields.io/badge/Docker-Containerized-2496ED?style=flat-square&logo=docker" alt="Docker">
+  <img src="https://img.shields.io/badge/Nginx-Reverse%20Proxy-009639?style=flat-square&logo=nginx" alt="Nginx">
+  <img src="https://img.shields.io/badge/Licencia-GNU%20AGPLv3-blue.svg?style=flat-square" alt="Licencia AGPLv3">
+</p>
 
 ---
 
-## Seguridad y manejo de contraseñas
+## 🎯 ¿Qué es VetsLAN?
 
-* **Encriptación:** Ninguna contraseña se guarda como texto legible en la base de datos. Todas se protegen con `bcrypt` (hash seguro).
-* **Cambio obligatorio al primer ingreso:** Al instalar el sistema por primera vez (o cuando el administrador resetea una clave), el sistema obliga al usuario a elegir una contraseña personal nueva antes de poder usar el panel.
-* **Recuperación de acceso:** Si un recepcionista o veterinario olvida su contraseña, el `SUPERADMIN` puede usar el botón **Resetear clave** desde el Panel de Usuarios para entregarle una clave temporal nueva.
-* **Sesiones aisladas:** Al terminar el turno en una computadora compartida, cada usuario debe usar el botón de **Cerrar sesión** para que el siguiente compañero ingrese con su propia cuenta.
+VetsLAN es una aplicación web dockerizada diseñada para operar en la **red local (LAN)** de una clínica veterinaria mediante un proxy inverso con **Nginx** (puerto 80). Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin depender de internet ni pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
 
 ---
 
-## Requisitos Previos
+## 🔐 Seguridad, Roles y Control de Acceso
 
-* Tener instalado **Docker** y **Docker Compose** en la computadora o servidor donde va a correr el sistema.
+El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones seguras, cabeceras HTTP de protección y cambio obligatorio de contraseña en el primer ingreso o tras un reseteo. El acceso está dividido en **3 perfiles cerrados**:
 
----
-
-## Instalación paso a paso
-
-*(No necesitas programas de programación como Visual Studio Code; alcanza con la terminal de tu sistema y cualquier editor de texto.)*
-
-1. **Abre una terminal** (PowerShell en Windows o Terminal en Linux/Mac) y descarga el proyecto:
-
-```bash
-git clone [https://github.com/Rickelodium/vet-clinica.git](https://github.com/Rickelodium/vet-clinica.git)
-cd vet-clinica
-```
-
-2. **Crea el archivo de configuración `.env`:** Dentro de la carpeta `vet-clinica` (al mismo nivel que `docker-compose.yml`), crea un archivo de texto llamado exactamente `.env` usando cualquier editor (Bloc de notas en Windows o `vim` en Linux) y pega estas líneas cambiando las contraseñas por unas propias:
-
-```env
-DB_HOST=db
-DB_NAME=veterinaria
-DB_USER=vet_user
-DB_PASSWORD=tu_contraseña_segura
-DB_ROOT_PASSWORD=otra_contraseña_segura_para_root
-SECRET_KEY=una-clave-larga-y-secreta-para-las-sesiones
-```
-
-3. **Inicia el sistema con Docker:** En esa misma terminal (asegurándote de seguir dentro de la carpeta `vet-clinica`), ejecuta:
-
-```bash
-docker compose up --build -d
-```
+| Rol | Perfil | Permisos Clave | Restricciones |
+| :--- | :--- | :--- | :--- |
+| **`SUPERADMIN`** | Dueño / Sistemas | Creación de usuarios, cambio de roles, reseteo de claves con contraseña temporal y acceso exclusivo al **Registro de Auditoría**. | No interviene en caja ni accede a historias clínicas. |
+| **`ADMIN`** | Recepción / Caja | Altas y edición de propietarios/mascotas, control de planes (Socio Mensual / Pago Único), cobro de medicamentos, corrección de montos y registro de devoluciones. | **No ve** diagnósticos, alertas médicas ni historias clínicas. |
+| **`VET`** | Médico Veterinario | Historias clínicas (vista de 5 años + archivo histórico), edición de evoluciones, impresión legal (Ley N° 18.471), alertas médicas y suministro de medicamentos. | **No ve** precios, montos cobrados ni estados de cuenta. |
 
 ---
 
-## Primer ingreso y puesta en marcha
+## 🛡️ Panel de SUPERADMIN y Auditoría Inmutable
 
-1. Abre tu navegador y entra a: **`http://127.0.0.1:8000/login`**
-2. Inicia sesión con las credenciales iniciales por defecto:
+### Gestión de Usuarios
+* **Cuentas individuales:** El `SUPERADMIN` crea cuentas personales para cada recepcionista (`ADMIN`) y médico (`VET`), asegurando que cada acción quede firmada por la persona real.
+* **Cambio de rol y recuperación:** Permite reasignar roles y generar claves temporales aleatorias (`vet-xxxxxx`) que obligan al usuario a definir una nueva contraseña al iniciar sesión.
+
+### Registro de Auditoría (`/admin/auditoria`)
+* **Acceso exclusivo:** Bloqueado con error `403` para cualquier rol distinto a `SUPERADMIN`.
+* **Trazabilidad completa:** Registra automáticamente cada inicio de sesión (`LOGIN`), alta y edición de pacientes, renovaciones de plan, evoluciones clínicas, suministros, ediciones, cobros, correcciones de montos, devoluciones y cambios de usuarios.
+* **Datos registrados:** Fecha y hora exacta, usuario, rol, tipo de acción, detalle completo (incluyendo montos anteriores y nuevos en correcciones) y **dirección IP de origen** en la red local.
+* **Búsqueda y filtros:** Permite filtrar los movimientos por tipo de acción, usuario, detalle o IP.
+
+---
+
+## 💊 Flujo de Medicamentos, Edición y Devoluciones
+
+El circuito entre consultorio y mostrador funciona directamente desde la ficha de cada paciente:
+
+1. **Suministro (`VET`):** El veterinario carga el tipo (*Inyección*, *Pastillas*, *Otro*), el nombre del medicamento/insumo y la cantidad/dosis. Mientras el ítem siga `PENDIENTE` en caja, el médico puede **editarlo o eliminarlo** si cometió un error.
+2. **Cobro en caja (`ADMIN`):** En la ficha del paciente aparecen los medicamentos pendientes cargados por el médico. El administrativo ingresa el monto y registra el cobro.
+3. **Corrección de precios (`ADMIN`):** Si hubo un error al ingresar el importe de un medicamento ya cobrado, el administrativo puede **corregir el monto** directamente en el historial; el cambio queda asentado con el monto anterior y el nuevo en la auditoría.
+4. **Devoluciones (`ADMIN`):** Los cobros nunca se borran. Si corresponde reintegrar dinero al cliente, el botón **Devolver** cambia el estado del registro a `DEVUELTO` (con confirmación previa), bloquea futuras ediciones y deja constancia en caja y en el registro de auditoría.
+5. **Edición de fichas:** El `ADMIN` puede corregir datos de filiación (nombre, C.I., teléfono, especie, raza) y el `VET` puede corregir evoluciones clínicas ya cargadas.
+
+---
+
+## 🚀 Requisitos Previos
+
+* Computadora o servidor local con **Docker** y **Docker Compose** instalados.
+
+---
+
+## 🛠️ Instalación en 3 Pasos
+
+1. **Clona el repositorio:**
+   ```bash
+   git clone [https://github.com/Rickelodium/vet-clinica.git](https://github.com/Rickelodium/vet-clinica.git)
+   cd vet-clinica
+   ```
+
+2. **Crea el archivo de configuración `.env`:**
+   Al mismo nivel que `docker-compose.yml`, crea un archivo llamado exactamente `.env` con tus credenciales:
+   ```env
+   DB_HOST=db
+   DB_NAME=veterinaria
+   DB_USER=vet_user
+   DB_PASSWORD=tu_contraseña_segura
+   DB_ROOT_PASSWORD=otra_contraseña_segura_para_root
+   SECRET_KEY=una-clave-larga-y-secreta-para-las-sesiones
+   ```
+
+3. **Levanta el sistema con Docker:**
+   ```bash
+   docker compose up --build -d
+   ```
+
+---
+
+## 💡 Primer Ingreso
+
+1. Abre el navegador en **`http://localhost/login`** (o desde otra PC de la clínica usando `http://<IP-del-servidor>/login`).
+2. Inicia sesión con la cuenta inicial de `SUPERADMIN`:
    * **Usuario:** `admin`
    * **Contraseña:** `admin`
-3. El sistema te llevará automáticamente a la pantalla de **Cambio de Contraseña**. Elige una contraseña segura (mínimo 6 caracteres) y confírmala.
-4. Una vez cambiada, entrarás al **Panel de Usuarios**. Desde allí crea una cuenta individual para cada recepcionista (rol **Administrativo**) y para cada doctor (rol **Veterinario**).
-5. Cierra sesión y ya puede comenzar a trabajar todo el equipo.
+3. Cambia la contraseña obligatoria y crea las cuentas individuales para el equipo (`ADMIN` y `VET`).
 
 ---
 
-## Cómo actualizar sin perder datos (desde v1.0.0)
+## 🔄 Mantenimiento y Actualizaciones Seguras
 
-Tus pacientes, pagos e historias clínicas se guardan en el volumen persistente de la base de datos y **no se borran al actualizar**. Igualmente, recomendamos hacer un respaldo rápido antes de aplicar cambios:
+Los datos de la clínica se almacenan en un volumen persistente de Docker (`vet_db_data`). Para actualizar sin perder información:
 
-1. **Crea un respaldo de seguridad de la base de datos:**
-
-```bash
-docker compose exec db mariadb-dump -u root -p veterinaria > respaldo_v1.0.0.sql
-```
-
-*(Te pedirá la contraseña de `DB_ROOT_PASSWORD` definida en tu archivo `.env`.)*
-
-2. **Descarga la nueva versión y actualiza solo la aplicación:**
-
-```bash
-git pull origin main
-docker compose up --build -d
-```
+1. **Respaldo preventivo de la base de datos:**
+   ```bash
+   docker compose exec db mariadb-dump -u root -p veterinaria > respaldo_clinica.sql
+   ```
+2. **Actualización y reconstrucción:**
+   ```bash
+   git pull origin main
+   docker compose up --build -d
+   ```
 
 > [!CAUTION]
-> **IMPORTANTE:** Nunca ejecutes `docker compose down -v`, ya que la opción `-v` elimina el volumen de la base de datos y borra todos los registros de la clínica.
+> **ADVERTENCIA CRÍTICA:** Nunca ejecutes `docker compose down -v`. La bandera `-v` elimina el volumen de MariaDB y borrará permanentemente todos los registros de la clínica.
 
 ---
 
