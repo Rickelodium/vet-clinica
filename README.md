@@ -22,5 +22,4 @@ Software web integral para clínicas veterinarias desarrollado con **FastAPI**, 
 
 1. **Clona el repositorio o descarga el proyecto:**
    ```bash
-   git clone [https://github.com/Rickelodium/vet-clinica.git](https://github.com/Rickelodium/vet-clinica.git)
-   cd vet-clinica
+   git clone https://github.com/Rickelodium/vet-clinica.git
