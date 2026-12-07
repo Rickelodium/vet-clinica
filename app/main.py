@@ -8,6 +8,8 @@ from fastapi import FastAPI, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
+import secrets
+from urllib.parse import quote_plus
 
 PRECIO_SOCIO = 780
 PRECIO_PAGO_UNICO = 2000
@@ -463,3 +465,30 @@ def cambiar_rol_usuario(request: Request, usuario_id: int, rol: str = Form(...))
         conn.close()
 
     return RedirectResponse(url="/admin/usuarios?msg=Rol+actualizado", status_code=303)
+
+
+@app.post("/admin/usuarios/{usuario_id}/reset-password")
+def resetear_password_usuario(request: Request, usuario_id: int):
+    user = usuario_actual(request)
+    if not user or user["rol"] != "SUPERADMIN":
+        raise HTTPException(status_code=403, detail="Acceso denegado.")
+
+    clave_temporal = f"vet-{secrets.token_hex(3)}"
+    conn = obtener_conexion()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT username FROM usuarios WHERE id = %s AND rol != 'SUPERADMIN'", (usuario_id,))
+            objetivo = cursor.fetchone()
+            if not objetivo:
+                return RedirectResponse(url="/admin/usuarios?error=No+se+puede+resetear+este+usuario", status_code=303)
+
+            cursor.execute(
+                "UPDATE usuarios SET password_hash = %s, debe_cambiar_password = 1 WHERE id = %s",
+                (hash_password(clave_temporal), usuario_id),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    mensaje = f"Clave de {objetivo['username']} reseteada. Nueva clave temporal: {clave_temporal} (deberá cambiarla al ingresar)."
+    return RedirectResponse(url=f"/admin/usuarios?msg={quote_plus(mensaje)}", status_code=303)

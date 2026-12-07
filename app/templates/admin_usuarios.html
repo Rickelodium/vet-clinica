@@ -4,19 +4,26 @@
     <meta charset="UTF-8">
     <title>Panel de Administración de Roles</title>
     <style>
-        body { font-family: system-ui, sans-serif; max-width: 960px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
+        body { font-family: system-ui, sans-serif; max-width: 1020px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
         .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.8rem 1.2rem; border-radius: 8px; margin-bottom: 1.5rem; }
         .topbar a { color: #fff; margin-right: 1rem; text-decoration: none; font-size: 0.9rem; }
         .topbar button { background: #dc2626; padding: 0.4rem 0.8rem; border: none; color: #fff; border-radius: 4px; cursor: pointer; }
+        .guide { background: #eef6ff; border-left: 4px solid #1b4965; padding: 0.9rem 1.1rem; border-radius: 6px; margin-bottom: 1.5rem; font-size: 0.92rem; }
+        .guide strong { color: #1b4965; }
         .card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.7rem; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; }
+        .field { display: flex; flex-direction: column; }
+        .field label { font-weight: 600; font-size: 0.88rem; margin-bottom: 0.3rem; }
+        .help { color: #555; font-size: 0.78rem; margin-top: 0.25rem; line-height: 1.3; }
         input, select, button { padding: 0.55rem; border-radius: 4px; border: 1px solid #ccc; }
         button { background: #1b4965; color: #fff; border: none; cursor: pointer; }
+        button:hover { opacity: 0.92; }
+        .btn-warn { background: #d97706; }
         table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-        th, td { padding: 0.7rem; border-bottom: 1px solid #ddd; text-align: left; }
+        th, td { padding: 0.7rem; border-bottom: 1px solid #ddd; text-align: left; vertical-align: middle; }
         th { background: #e9ecef; }
-        .msg { background: #d1fae5; color: #065f46; padding: 0.6rem; border-radius: 4px; margin-bottom: 1rem; }
-        .err { background: #fee2e2; color: #991b1b; padding: 0.6rem; border-radius: 4px; margin-bottom: 1rem; }
+        .msg { background: #d1fae5; color: #065f46; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; border: 1px solid #a7f3d0; }
+        .err { background: #fee2e2; color: #991b1b; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; border: 1px solid #fecaca; }
     </style>
 </head>
 <body>
@@ -31,34 +38,63 @@
     </div>
 
     <h1>Gestión de Usuarios y Roles</h1>
+
+    <div class="guide">
+        <strong>Paso a paso para configurar tu clínica:</strong>
+        1) Crea una cuenta individual para cada recepcionista (rol <strong>Administrativo</strong>) y para cada médico (rol <strong>Veterinario</strong>).
+        2) Entrega a cada persona su usuario y contraseña inicial.
+        3) Si alguien olvida su contraseña, usa el botón naranja <strong>Resetear clave</strong> de la tabla para generarle una clave temporal nueva.
+    </div>
+
     {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
     {% if error %}<div class="err">{{ error }}</div>{% endif %}
 
     <div class="card">
-        <h3>Crear Nuevo Usuario</h3>
+        <h3>1. Crear Nuevo Usuario</h3>
         <form method="post" action="/admin/usuarios/nuevo">
             <div class="grid">
-                <input type="text" name="username" placeholder="Usuario (ej: jperez)" required>
-                <input type="text" name="nombre_completo" placeholder="Nombre completo" required>
-                <input type="password" name="password" placeholder="Contraseña inicial" minlength="4" required>
-                <select name="rol" required>
-                    <option value="ADMIN">Administrativo (Recepción / Pagos)</option>
-                    <option value="VET">Veterinario (Historias Clínicas)</option>
-                </select>
+                <div class="field">
+                    <label for="username">Nombre de usuario</label>
+                    <input id="username" type="text" name="username" placeholder="Ej: jperez" minlength="3" required>
+                    <small class="help">Sin espacios ni tildes. Es el nombre que usará para iniciar sesión.</small>
+                </div>
+
+                <div class="field">
+                    <label for="nombre_completo">Nombre y apellido</label>
+                    <input id="nombre_completo" type="text" name="nombre_completo" placeholder="Ej: Dra. María Gómez" minlength="2" required>
+                    <small class="help">Aparecerá como firma automática en las historias clínicas o en la barra superior.</small>
+                </div>
+
+                <div class="field">
+                    <label for="password">Contraseña inicial</label>
+                    <input id="password" type="password" name="password" placeholder="Mínimo 4 caracteres" minlength="4" required>
+                    <small class="help">Clave temporal para su primer ingreso (ej: vet2026).</small>
+                </div>
+
+                <div class="field">
+                    <label for="rol">Rol / Permisos</label>
+                    <select id="rol" name="rol" required>
+                        <option value="ADMIN">Administrativo (Recepción / Pagos)</option>
+                        <option value="VET">Veterinario (Historias Clínicas)</option>
+                    </select>
+                    <small class="help"><strong>Admin:</strong> altas y caja. <strong>Vet:</strong> consultas y alertas médicas.</small>
+                </div>
             </div>
-            <button type="submit" style="margin-top: 0.8rem;">Crear Usuario</button>
+            <button type="submit" style="margin-top: 1rem;">Crear Usuario</button>
         </form>
     </div>
 
     <div class="card">
-        <h3>Usuarios Registrados</h3>
+        <h3>2. Usuarios Registrados</h3>
+        <p class="help" style="margin-top: 0;">Desde aquí puedes cambiar el rol de un empleado o restablecer su contraseña si la olvidó.</p>
         <table>
             <thead>
                 <tr>
                     <th>Usuario</th>
                     <th>Nombre</th>
                     <th>Rol Actual</th>
-                    <th>Asignar Rol</th>
+                    <th>Cambiar Rol</th>
+                    <th>Recuperar Acceso</th>
                 </tr>
             </thead>
             <tbody>
@@ -73,7 +109,7 @@
                     </td>
                     <td>
                         {% if u.rol == 'SUPERADMIN' %}
-                            <small>Rol protegido</small>
+                            <small class="help">Rol protegido</small>
                         {% else %}
                             <form method="post" action="/admin/usuarios/{{ u.id }}/rol" style="display: flex; gap: 0.5rem;">
                                 <select name="rol">
@@ -81,6 +117,15 @@
                                     <option value="VET" {% if u.rol == 'VET' %}selected{% endif %}>Veterinario</option>
                                 </select>
                                 <button type="submit">Guardar</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if u.rol == 'SUPERADMIN' %}
+                            <small class="help">Usar "Cambiar mi contraseña"</small>
+                        {% else %}
+                            <form method="post" action="/admin/usuarios/{{ u.id }}/reset-password" onsubmit="return confirm('¿Generar una nueva contraseña temporal para {{ u.username }}?');">
+                                <button type="submit" class="btn-warn">Resetear clave</button>
                             </form>
                         {% endif %}
                     </td>

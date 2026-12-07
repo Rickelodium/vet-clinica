@@ -6,16 +6,20 @@
     <style>
         body { font-family: system-ui, sans-serif; max-width: 1080px; margin: 1.5rem auto; padding: 0 1rem; color: #222; background: #fff; }
         h1, h2 { color: #1b4965; margin-top: 0; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.75rem 1.2rem; border-radius: 8px; margin-bottom: 1.5rem; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.75rem 1.2rem; border-radius: 8px; margin-bottom: 1.2rem; }
         .topbar button { background: #dc2626; padding: 0.4rem 0.8rem; font-size: 0.85rem; }
+        .guide { background: #eef6ff; border-left: 4px solid #1b4965; padding: 0.85rem 1.1rem; border-radius: 6px; margin-bottom: 1.4rem; font-size: 0.9rem; line-height: 1.45; }
         .card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
+        .field { display: flex; flex-direction: column; }
+        .field label { font-weight: 600; font-size: 0.86rem; margin-bottom: 0.25rem; }
+        .help { color: #555; font-size: 0.78rem; margin-top: 0.25rem; line-height: 1.3; }
         input, select, button { padding: 0.55rem; font-size: 0.95rem; border-radius: 4px; border: 1px solid #ccc; }
         button { background: #1b4965; color: #fff; border: none; cursor: pointer; }
         button:hover { background: #13354a; }
         table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
         th, td { padding: 0.7rem; border-bottom: 1px solid #ddd; text-align: left; }
         th { background: #e9ecef; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.8rem; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
         .dashboard { display: grid; grid-template-columns: 1.1fr 1fr; gap: 1.2rem; margin-bottom: 1.5rem; }
         .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin-bottom: 1rem; }
         .kpi { background: #fff; border: 1px solid #dee2e6; border-radius: 6px; padding: 0.9rem; }
@@ -44,6 +48,19 @@
 
     <h1>Clínica Veterinaria - {{ 'Consultorio Médico' if user.rol == 'VET' else 'Administración y Saldos' }}</h1>
 
+    <div class="guide">
+        {% if user.rol == 'ADMIN' %}
+            <strong>Paso a paso (Recepción / Administración):</strong>
+            1) Revisa arriba los <strong>Avisos a Dueños</strong> con cuotas vencidas o por vencer.
+            2) Usa el <strong>Buscador</strong> para encontrar una mascota y renovar su pago.
+            3) Si es un cliente nuevo, completa el formulario <strong>Registrar Nuevo Paciente</strong> al final de la página.
+        {% else %}
+            <strong>Paso a paso (Consultorio Veterinario):</strong>
+            1) Escribe en el buscador el nombre de la mascota, el dueño o la C.I.
+            2) Haz clic en <strong>Ver historia clínica →</strong> para revisar alergias, antecedentes de los últimos 5 años y cargar una nueva consulta.
+        {% endif %}
+    </div>
+
     {% if user.rol == 'ADMIN' and resumen_admin %}
     <div class="dashboard">
         <div class="card" style="margin-bottom: 0;">
@@ -63,6 +80,7 @@
 
         <div class="card" style="margin-bottom: 0;">
             <h2>Avisos a Dueños (Vencidos o ≤ 5 días)</h2>
+            <p class="help" style="margin-top: 0;">Lista automática de clientes a los que conviene avisarles por teléfono o WhatsApp.</p>
             {% if resumen_admin.para_avisar %}
                 <table style="margin-top: 0.5rem;">
                     <thead>
@@ -100,8 +118,9 @@
     {% endif %}
 
     <div class="card">
+        <h2>Buscador de Pacientes</h2>
         <form method="get" action="/" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-            <input type="text" name="q" value="{{ q }}" placeholder="Buscar por mascota, dueño, C.I. o teléfono..." style="flex: 1; min-width: 240px;">
+            <input type="text" name="q" value="{{ q }}" placeholder="Escribe nombre de mascota, dueño, C.I. o teléfono..." style="flex: 1; min-width: 240px;">
             {% if user.rol == 'ADMIN' %}
             <select name="tipo">
                 <option value="" {% if tipo == '' %}selected{% endif %}>Todos los clientes</option>
@@ -114,6 +133,7 @@
                 <a href="/" style="align-self: center; margin-left: 0.5rem;">Limpiar</a>
             {% endif %}
         </form>
+        <small class="help">Puedes dejar el campo vacío y pulsar Buscar para ver los últimos 50 pacientes registrados.</small>
 
         <table>
             <thead>
@@ -178,21 +198,61 @@
     {% if user.rol == 'ADMIN' %}
     <div class="card">
         <h2>Registrar Nuevo Paciente</h2>
+        <p class="help" style="margin-top: 0; margin-bottom: 1rem;">Completa los datos de la mascota y de su tenedor responsable. Los campos con <strong>*</strong> son obligatorios.</p>
         <form method="post" action="/paciente/nuevo">
             <div class="grid">
-                <input type="text" name="nombre" placeholder="Nombre de la mascota *" required>
-                <input type="text" name="especie" placeholder="Especie (Perro, Gato...) *" required>
-                <input type="text" name="raza" placeholder="Raza (opcional)">
-                <input type="text" name="dueno_nombre" placeholder="Nombre del propietario *" required>
-                <input type="text" name="dueno_cedula" placeholder="C.I. del propietario (Ley 18.471) *" required>
-                <input type="text" name="dueno_telefono" placeholder="Teléfono *" required>
-                <select name="tipo_cliente" required>
-                    <option value="SOCIO">Socio Mensual ($780 / mes)</option>
-                    <option value="PAGO_UNICO" selected>Pago Único ($2.000 / 30 días)</option>
-                </select>
-                <input type="date" name="fecha_ultimo_pago" value="{{ hoy }}" title="Fecha de pago" required>
+                <div class="field">
+                    <label for="nombre">Nombre de la mascota *</label>
+                    <input id="nombre" type="text" name="nombre" placeholder="Ej: Firulais" required>
+                    <small class="help">Nombre con el que llaman al animal.</small>
+                </div>
+
+                <div class="field">
+                    <label for="especie">Especie *</label>
+                    <input id="especie" type="text" name="especie" placeholder="Ej: Perro, Gato, Conejo..." required>
+                    <small class="help">Tipo de animal.</small>
+                </div>
+
+                <div class="field">
+                    <label for="raza">Raza (opcional)</label>
+                    <input id="raza" type="text" name="raza" placeholder="Ej: Labrador o dejar vacío">
+                    <small class="help">Si lo dejas vacío se guardará como "Mestizo".</small>
+                </div>
+
+                <div class="field">
+                    <label for="dueno_nombre">Nombre del propietario *</label>
+                    <input id="dueno_nombre" type="text" name="dueno_nombre" placeholder="Ej: Juan Pérez" required>
+                    <small class="help">Nombre y apellido del responsable.</small>
+                </div>
+
+                <div class="field">
+                    <label for="dueno_cedula">C.I. del propietario *</label>
+                    <input id="dueno_cedula" type="text" name="dueno_cedula" placeholder="Ej: 4.123.456-7" required>
+                    <small class="help">Requerida para tenencia responsable (Ley 18.471).</small>
+                </div>
+
+                <div class="field">
+                    <label for="dueno_telefono">Teléfono de contacto *</label>
+                    <input id="dueno_telefono" type="text" name="dueno_telefono" placeholder="Ej: 099 123 456" required>
+                    <small class="help">Celular o fijo para avisos de vencimiento o urgencias.</small>
+                </div>
+
+                <div class="field">
+                    <label for="tipo_cliente">Tipo de plan *</label>
+                    <select id="tipo_cliente" name="tipo_cliente" required>
+                        <option value="SOCIO">Socio Mensual ($780 / mes)</option>
+                        <option value="PAGO_UNICO" selected>Pago Único ($2.000 / 30 días)</option>
+                    </select>
+                    <small class="help">Define la tarifa y el cálculo de vigencia a 30 días.</small>
+                </div>
+
+                <div class="field">
+                    <label for="fecha_ultimo_pago">Fecha del pago *</label>
+                    <input id="fecha_ultimo_pago" type="date" name="fecha_ultimo_pago" value="{{ hoy }}" required>
+                    <small class="help">Por defecto es hoy. Desde esta fecha corren los 30 días.</small>
+                </div>
             </div>
-            <button type="submit" style="margin-top: 1rem;">Guardar Paciente</button>
+            <button type="submit" style="margin-top: 1.1rem;">Guardar Paciente</button>
         </form>
     </div>
 
