@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Registro de Auditoría</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
+        h1 { color: #1b4965; margin-bottom: 0.5rem; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.75rem 1.2rem; border-radius: 8px; margin-bottom: 1.2rem; }
+        .topbar a { color: #fff; text-decoration: none; margin-right: 1rem; font-weight: 600; }
+        .topbar button { background: #dc2626; color: #fff; border: none; padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.85rem; }
+        .card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
+        .filtros { display: flex; gap: 0.7rem; flex-wrap: wrap; align-items: center; }
+        input, select, button { padding: 0.5rem; font-size: 0.9rem; border-radius: 4px; border: 1px solid #ccc; }
+        button { background: #1b4965; color: #fff; border: none; cursor: pointer; padding: 0.55rem 1rem; }
+        table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.88rem; }
+        th, td { padding: 0.6rem; border-bottom: 1px solid #dee2e6; text-align: left; vertical-align: top; }
+        th { background: #e9ecef; color: #1b4965; }
+        .badge { display: inline-block; padding: 0.2rem 0.5rem; border-radius: 10px; font-size: 0.78rem; font-weight: 600; background: #dbeafe; color: #1e40af; }
+        .rol-admin { background: #d1fae5; color: #065f46; }
+        .rol-vet { background: #fef3c7; color: #92400e; }
+        .rol-super { background: #fee2e2; color: #991b1b; }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <div>
+            <strong>{{ user.nombre_completo }}</strong> (SUPERADMIN)
+        </div>
+        <div style="display: flex; align-items: center;">
+            <a href="/admin/usuarios">← Volver a Usuarios</a>
+            <form method="post" action="/logout" style="margin: 0;">
+                <button type="submit">Cerrar sesión</button>
+            </form>
+        </div>
+    </div>
+
+    <h1>Registro de Auditoría</h1>
+    <p style="color: #555; margin-top: 0;">Historial de solo lectura con los últimos 250 movimientos del sistema.</p>
+
+    <div class="card">
+        <form method="get" action="/admin/auditoria" class="filtros">
+            <select name="accion">
+                <option value="">Todas las acciones</option>
+                {% for a in acciones %}
+                    <option value="{{ a }}" {% if a == accion_sel %}selected{% endif %}>{{ a }}</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="q" value="{{ q }}" placeholder="Buscar usuario, detalle o IP..." style="flex: 1; min-width: 220px;">
+            <button type="submit">Filtrar</button>
+            <a href="/admin/auditoria" style="font-size: 0.9rem;">Limpiar</a>
+        </form>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Fecha y hora</th>
+                <th>Usuario</th>
+                <th>Rol</th>
+                <th>Acción</th>
+                <th>Detalle</th>
+                <th>IP</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for log in logs %}
+            <tr>
+                <td style="white-space: nowrap;">{{ log.fecha.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                <td>{{ log.usuario }}</td>
+                <td>
+                    <span class="badge {% if log.rol == 'ADMIN' %}rol-admin{% elif log.rol == 'VET' %}rol-vet{% else %}rol-super{% endif %}">
+                        {{ log.rol }}
+                    </span>
+                </td>
+                <td><span class="badge">{{ log.accion }}</span></td>
+                <td>{{ log.detalle }}</td>
+                <td style="white-space: nowrap;">{{ log.ip_origen or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="6" style="text-align: center; color: #666;">No hay registros de auditoría para este filtro.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>

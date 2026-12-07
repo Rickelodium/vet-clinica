@@ -18,6 +18,8 @@
         .help { color: #555; font-size: 0.78rem; margin-top: 0.25rem; line-height: 1.3; }
         input, select, textarea, button { padding: 0.55rem; font-size: 0.95rem; border-radius: 4px; border: 1px solid #ccc; width: 100%; box-sizing: border-box; }
         button { background: #1b4965; color: #fff; border: none; cursor: pointer; width: auto; padding: 0.6rem 1.2rem; }
+        .btn-secundario { background: #495057; padding: 0.4rem 0.8rem; font-size: 0.85rem; }
+        .btn-peligro { background: #dc2626; padding: 0.4rem 0.8rem; font-size: 0.85rem; }
         .btn-imprimir { background: #2d6a4f; }
         .campo { margin-bottom: 0.9rem; }
         .filtros { margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
@@ -25,9 +27,12 @@
         .socio-ok { background: #d1fae5; color: #065f46; }
         .unico-ok { background: #dbeafe; color: #1e40af; }
         .vencido { background: #fee2e2; color: #991b1b; }
+        .devuelto { background: #e9ecef; color: #495057; }
         .renovar-box { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid #dee2e6; display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap; }
         .barra-superior { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
         .solo-impresion { display: none; }
+        details.editar-datos { margin-top: 0.8rem; padding-top: 0.6rem; border-top: 1px solid #dee2e6; }
+        details.editar-datos summary { cursor: pointer; font-weight: 600; color: #1b4965; font-size: 0.9rem; }
 
         @media print {
             body { margin: 0; padding: 0; max-width: 100%; font-size: 12pt; }
@@ -67,12 +72,12 @@
     <div class="guide no-imprimir">
         {% if user.rol == 'VET' %}
             <strong>Paso a paso (Ficha Clínica):</strong>
-            1) Revisa o actualiza la <strong>Alerta médica</strong> si el animal tiene alergias o cuidados especiales.
-            2) Completa la <strong>Nueva Evolución Clínica</strong>: quedará firmada automáticamente con tu nombre.
-            3) Si necesitas entregar copia al dueño, usa el botón verde <strong>Imprimir Historia Clínica</strong>.
+            1) Revisa o actualiza la <strong>Alerta médica</strong>.
+            2) Registra inyecciones o pastillas en <strong>Suministrar Medicamento</strong> (puedes editarlos o eliminarlos mientras sigan pendientes en caja).
+            3) Completa la <strong>Nueva Evolución Clínica</strong>; si necesitas corregir algo, usa <strong>Editar evolución</strong> en cualquier registro.
         {% else %}
-            <strong>Paso a paso (Gestión de Pagos):</strong>
-            Verifica el estado del plan abajo. Si el propietario abonó hoy, elige su plan y presiona <strong>Registrar pago hoy</strong> para renovarle la cobertura por 30 días.
+            <strong>Paso a paso (Gestión de Pagos y Mostrador):</strong>
+            Verifica el estado del plan y revisa si el veterinario cargó <strong>Medicamentos a Abonar en Caja</strong>. Si cometiste un error, puedes corregir los datos, ajustar el monto o registrar una <strong>Devolución</strong>.
         {% endif %}
     </div>
 
@@ -113,6 +118,42 @@
                 </div>
                 <button type="submit">Registrar pago hoy (Renovar 30 días)</button>
             </form>
+
+            <details class="editar-datos">
+                <summary>Editar datos del paciente / propietario</summary>
+                <form method="post" action="/paciente/{{ paciente.id }}/editar" style="margin-top: 0.9rem;">
+                    <input type="hidden" name="propietario_id" value="{{ paciente.propietario_id }}">
+                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem;" class="campo">
+                        <div class="field">
+                            <label for="edit_dueno">Nombre del propietario *</label>
+                            <input id="edit_dueno" type="text" name="dueno_nombre" value="{{ paciente.dueno }}" required>
+                        </div>
+                        <div class="field">
+                            <label for="edit_cedula">Cédula (C.I.) *</label>
+                            <input id="edit_cedula" type="text" name="dueno_cedula" value="{{ paciente.cedula }}" required>
+                        </div>
+                        <div class="field">
+                            <label for="edit_telefono">Teléfono *</label>
+                            <input id="edit_telefono" type="text" name="dueno_telefono" value="{{ paciente.telefono }}" required>
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem;" class="campo">
+                        <div class="field">
+                            <label for="edit_nombre">Nombre de la mascota *</label>
+                            <input id="edit_nombre" type="text" name="nombre" value="{{ paciente.nombre }}" required>
+                        </div>
+                        <div class="field">
+                            <label for="edit_especie">Especie *</label>
+                            <input id="edit_especie" type="text" name="especie" value="{{ paciente.especie }}" required>
+                        </div>
+                        <div class="field">
+                            <label for="edit_raza">Raza</label>
+                            <input id="edit_raza" type="text" name="raza" value="{{ paciente.raza }}">
+                        </div>
+                    </div>
+                    <button type="submit">Guardar cambios</button>
+                </form>
+            </details>
         {% endif %}
 
         {% if user.rol == 'VET' %}
@@ -131,6 +172,81 @@
     </div>
 
     {% if user.rol == 'VET' %}
+        <div class="card no-imprimir">
+            <h2>Suministrar Medicamento (Enviar a Caja)</h2>
+            <form method="post" action="/paciente/{{ paciente.id }}/medicamento">
+                <div style="display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 0.9rem;" class="campo">
+                    <div class="field">
+                        <label for="tipo_med">Tipo *</label>
+                        <select id="tipo_med" name="tipo" required>
+                            <option value="Inyección">Inyección</option>
+                            <option value="Pastillas">Pastillas</option>
+                            <option value="Otro">Otro</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="medicamento">Medicamento / Insumo *</label>
+                        <input id="medicamento" type="text" name="medicamento" placeholder="Ej: Vacuna Antirrábica, Amoxicilina..." required>
+                    </div>
+                    <div class="field">
+                        <label for="cantidad">Cantidad / Dosis *</label>
+                        <input id="cantidad" type="text" name="cantidad" placeholder="Ej: 1 dosis, 10 pastillas" required>
+                    </div>
+                </div>
+                <button type="submit">Registrar suministro</button>
+            </form>
+
+            {% if suministros %}
+                <div style="margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid #dee2e6;">
+                    <strong>Últimos medicamentos suministrados:</strong>
+                    <div style="margin-top: 0.6rem;">
+                        {% for s in suministros[:10] %}
+                        <div class="entrada" style="padding: 0.7rem 1rem;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                                <div>
+                                    {% if s.estado == 'PENDIENTE' %}
+                                        <span class="badge vencido">PENDIENTE EN CAJA</span>
+                                    {% elif s.estado == 'COBRADO' %}
+                                        <span class="badge socio-ok">COBRADO</span>
+                                    {% else %}
+                                        <span class="badge devuelto">DEVUELTO</span>
+                                    {% endif %}
+                                    <strong>[{{ s.tipo }}] {{ s.medicamento }}</strong> ({{ s.cantidad }})
+                                    <br><small>{{ s.fecha_suministro.strftime('%Y-%m-%d %H:%M') }} por {{ s.veterinario_nombre }}</small>
+                                </div>
+                                {% if s.estado == 'PENDIENTE' %}
+                                    <form method="post" action="/medicamento/{{ s.id }}/eliminar" style="margin: 0;" onsubmit="return confirm('¿Eliminar este suministro pendiente?');">
+                                        <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
+                                        <button type="submit" class="btn-peligro">Eliminar</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+
+                            {% if s.estado == 'PENDIENTE' %}
+                                <details class="editar-datos">
+                                    <summary>Editar suministro</summary>
+                                    <form method="post" action="/medicamento/{{ s.id }}/editar" style="margin-top: 0.6rem;">
+                                        <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
+                                        <div style="display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 0.6rem;" class="campo">
+                                            <select name="tipo" required>
+                                                <option value="Inyección" {% if s.tipo == 'Inyección' %}selected{% endif %}>Inyección</option>
+                                                <option value="Pastillas" {% if s.tipo == 'Pastillas' %}selected{% endif %}>Pastillas</option>
+                                                <option value="Otro" {% if s.tipo == 'Otro' %}selected{% endif %}>Otro</option>
+                                            </select>
+                                            <input type="text" name="medicamento" value="{{ s.medicamento }}" required>
+                                            <input type="text" name="cantidad" value="{{ s.cantidad }}" required>
+                                        </div>
+                                        <button type="submit" class="btn-secundario">Guardar cambios</button>
+                                    </form>
+                                </details>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
         <div class="card no-imprimir">
             <h2>Nueva Evolución Clínica</h2>
             <form method="post" action="/paciente/{{ paciente.id }}/historia">
@@ -193,6 +309,36 @@
             <p><strong>Motivo:</strong> {{ h.motivo }}</p>
             <p><strong>Diagnóstico:</strong> {{ h.diagnostico }}</p>
             <p><strong>Tratamiento:</strong> {{ h.tratamiento }}</p>
+
+            <details class="editar-datos no-imprimir">
+                <summary>Editar evolución</summary>
+                <form method="post" action="/historia/{{ h.id }}/editar" style="margin-top: 0.8rem;">
+                    <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.8rem;" class="campo">
+                        <div class="field">
+                            <label>Fecha *</label>
+                            <input type="date" name="fecha_consulta" value="{{ h.fecha_consulta }}" required>
+                        </div>
+                        <div class="field">
+                            <label>Peso (kg)</label>
+                            <input type="number" step="0.01" name="peso_kg" value="{{ h.peso_kg if h.peso_kg is not none else '' }}">
+                        </div>
+                        <div class="field">
+                            <label>Motivo *</label>
+                            <input type="text" name="motivo" value="{{ h.motivo }}" required>
+                        </div>
+                    </div>
+                    <div class="campo field">
+                        <label>Diagnóstico *</label>
+                        <textarea name="diagnostico" rows="2" required>{{ h.diagnostico }}</textarea>
+                    </div>
+                    <div class="campo field">
+                        <label>Tratamiento *</label>
+                        <textarea name="tratamiento" rows="2" required>{{ h.tratamiento }}</textarea>
+                    </div>
+                    <button type="submit" class="btn-secundario">Guardar cambios</button>
+                </form>
+            </details>
         </div>
         {% else %}
             <p>No hay registros clínicos en este rango de fechas.</p>
@@ -206,6 +352,67 @@
             <small>Fecha de emisión: {{ hoy }}</small>
         </div>
     {% else %}
+        <div class="card">
+            <h2>Medicamentos a Abonar en Caja</h2>
+            {% set pendientes = suministros | selectattr('estado', 'equalto', 'PENDIENTE') | list %}
+            {% if pendientes %}
+                {% for s in pendientes %}
+                <div class="entrada" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem;">
+                    <div>
+                        <span class="badge vencido">PENDIENTE</span>
+                        <strong>[{{ s.tipo }}] {{ s.medicamento }}</strong> — {{ s.cantidad }}<br>
+                        <small>Suministrado el {{ s.fecha_suministro.strftime('%Y-%m-%d %H:%M') }} por {{ s.veterinario_nombre }}</small>
+                    </div>
+                    <form method="post" action="/medicamento/{{ s.id }}/cobrar" style="display: flex; gap: 0.5rem; align-items: center; margin: 0;">
+                        <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
+                        <input type="number" step="0.01" min="0" name="monto" placeholder="Monto ($)" required style="width: 120px;">
+                        <button type="submit">Cobrar</button>
+                    </form>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p>Este paciente no tiene medicamentos pendientes de pago.</p>
+            {% endif %}
+
+            {% set historial = suministros | rejectattr('estado', 'equalto', 'PENDIENTE') | list %}
+            {% if historial %}
+                <div style="margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid #dee2e6;">
+                    <strong>Historial de medicamentos (cobrados y devueltos):</strong>
+                    <div style="margin-top: 0.6rem;">
+                        {% for s in historial %}
+                        <div class="entrada" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem; padding: 0.7rem 1rem;">
+                            <div>
+                                {% if s.estado == 'COBRADO' %}
+                                    <span class="badge socio-ok">COBRADO ${{ "%.2f"|format(s.monto) }}</span>
+                                {% else %}
+                                    <span class="badge devuelto">DEVUELTO ${{ "%.2f"|format(s.monto) }}</span>
+                                {% endif %}
+                                <strong>[{{ s.tipo }}] {{ s.medicamento }}</strong> ({{ s.cantidad }})<br>
+                                <small>
+                                    {% if s.estado == 'COBRADO' %}Cobrado{% else %}Devuelto{% endif %}
+                                    el {{ s.fecha_cobro.strftime('%Y-%m-%d %H:%M') }} por {{ s.cobrado_por }}
+                                </small>
+                            </div>
+                            {% if s.estado == 'COBRADO' %}
+                                <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                                    <form method="post" action="/medicamento/{{ s.id }}/editar-cobro" style="display: flex; gap: 0.4rem; align-items: center; margin: 0;">
+                                        <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
+                                        <input type="number" step="0.01" min="0" name="monto" value="{{ s.monto }}" required style="width: 100px;">
+                                        <button type="submit" class="btn-secundario">Corregir</button>
+                                    </form>
+                                    <form method="post" action="/medicamento/{{ s.id }}/devolver" style="margin: 0;" onsubmit="return confirm('¿Confirmas la devolución de ${{ "%.2f"|format(s.monto) }} al cliente?');">
+                                        <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
+                                        <button type="submit" class="btn-peligro">Devolver</button>
+                                    </form>
+                                </div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
         <div class="restringido">
             <strong>Información clínica restringida:</strong> Su perfil administrativo solo permite gestionar datos de propietarios, mascotas y vigencia de pagos. Las historias clínicas son visibles únicamente para médicos veterinarios.
         </div>
