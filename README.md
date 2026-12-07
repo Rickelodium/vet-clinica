@@ -14,7 +14,7 @@ El sistema divide el acceso en **3 roles estrictamente separados**:
 
 ### 1. Administrador del Sistema (`SUPERADMIN`)
 * **¿Quién lo usa?** El dueño de la clínica o la persona encargada de la informática.
-* **¿Qué puede hacer?** Únicamente crear cuentas de usuario para el personal y asignar o cambiar sus roles (`ADMIN` o `VET`).
+* **¿Qué puede hacer?** Crear cuentas de usuario para el personal, asignar o cambiar sus roles (`ADMIN` o `VET`) y **restablecer contraseñas olvidadas** generando una clave temporal segura.
 * **¿Qué NO ve?** No accede a la caja diaria ni a las historias clínicas. Su función es exclusivamente mantener el orden y la seguridad de las cuentas.
 
 ### 2. Personal Administrativo / Recepción (`ADMIN`)
@@ -40,7 +40,8 @@ El sistema divide el acceso en **3 roles estrictamente separados**:
 ## Seguridad y manejo de contraseñas
 
 * **Encriptación:** Ninguna contraseña se guarda como texto legible en la base de datos. Todas se protegen con `bcrypt` (hash seguro).
-* **Cambio obligatorio al primer ingreso:** Al instalar el sistema por primera vez, se crea una cuenta `admin` temporal. Apenas inicias sesión, el sistema te obliga a cambiar esa contraseña por una propia antes de dejarte usar el panel.
+* **Cambio obligatorio al primer ingreso:** Al instalar el sistema por primera vez (o cuando el administrador resetea una clave), el sistema obliga al usuario a elegir una contraseña personal nueva antes de poder usar el panel.
+* **Recuperación de acceso:** Si un recepcionista o veterinario olvida su contraseña, el `SUPERADMIN` puede usar el botón **Resetear clave** desde el Panel de Usuarios para entregarle una clave temporal nueva.
 * **Sesiones aisladas:** Al terminar el turno en una computadora compartida, cada usuario debe usar el botón de **Cerrar sesión** para que el siguiente compañero ingrese con su propia cuenta.
 
 ---
@@ -58,7 +59,7 @@ El sistema divide el acceso en **3 roles estrictamente separados**:
 1. **Abre una terminal** (PowerShell en Windows o Terminal en Linux/Mac) y descarga el proyecto:
 
 ```bash
-git clone https://github.com/Rickelodium/vet-clinica.git
+git clone [https://github.com/Rickelodium/vet-clinica.git](https://github.com/Rickelodium/vet-clinica.git)
 cd vet-clinica
 ```
 
@@ -77,6 +78,7 @@ SECRET_KEY=una-clave-larga-y-secreta-para-las-sesiones
 ```bash
 docker compose up --build -d
 ```
+
 ---
 
 ## Primer ingreso y puesta en marcha
@@ -88,6 +90,30 @@ docker compose up --build -d
 3. El sistema te llevará automáticamente a la pantalla de **Cambio de Contraseña**. Elige una contraseña segura (mínimo 6 caracteres) y confírmala.
 4. Una vez cambiada, entrarás al **Panel de Usuarios**. Desde allí crea una cuenta individual para cada recepcionista (rol **Administrativo**) y para cada doctor (rol **Veterinario**).
 5. Cierra sesión y ya puede comenzar a trabajar todo el equipo.
+
+---
+
+## Cómo actualizar sin perder datos (desde v1.0.0)
+
+Tus pacientes, pagos e historias clínicas se guardan en el volumen persistente de la base de datos y **no se borran al actualizar**. Igualmente, recomendamos hacer un respaldo rápido antes de aplicar cambios:
+
+1. **Crea un respaldo de seguridad de la base de datos:**
+
+```bash
+docker compose exec db mysqldump -u root -p veterinaria > respaldo_v1.0.0.sql
+```
+
+*(Te pedirá la contraseña de `DB_PASSWORD` definida en tu archivo `.env`.)*
+
+2. **Descarga la nueva versión y actualiza solo la aplicación:**
+
+```bash
+git pull origin main
+docker compose up --build -d
+```
+
+> [!CAUTION]
+> **IMPORTANTE:** Nunca ejecutes `docker compose down -v`, ya que la opción `-v` elimina el volumen de la base de datos y borra todos los registros de la clínica.
 
 ---
 
