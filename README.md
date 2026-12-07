@@ -67,9 +67,10 @@ cd vet-clinica
 
 ```env
 DB_HOST=db
-DB_USER=root
-DB_PASSWORD=tu_contraseña_segura
 DB_NAME=veterinaria
+DB_USER=vet_user
+DB_PASSWORD=tu_contraseña_segura
+DB_ROOT_PASSWORD=otra_contraseña_segura_para_root
 SECRET_KEY=una-clave-larga-y-secreta-para-las-sesiones
 ```
 
@@ -100,10 +101,10 @@ Tus pacientes, pagos e historias clínicas se guardan en el volumen persistente 
 1. **Crea un respaldo de seguridad de la base de datos:**
 
 ```bash
-docker compose exec db mysqldump -u root -p veterinaria > respaldo_v1.0.0.sql
+docker compose exec db mariadb-dump -u root -p veterinaria > respaldo_v1.0.0.sql
 ```
 
-*(Te pedirá la contraseña de `DB_PASSWORD` definida en tu archivo `.env`.)*
+*(Te pedirá la contraseña de `DB_ROOT_PASSWORD` definida en tu archivo `.env`.)*
 
 2. **Descarga la nueva versión y actualiza solo la aplicación:**
 
