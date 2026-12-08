@@ -11,6 +11,7 @@
   <img src="https://img.shields.io/badge/Docker-Containerized-2496ED?style=flat-square&logo=docker" alt="Docker">
   <img src="https://img.shields.io/badge/Nginx-Reverse%20Proxy-009639?style=flat-square&logo=nginx" alt="Nginx">
   <img src="https://img.shields.io/badge/Licencia-GNU%20AGPLv3-blue.svg?style=flat-square" alt="Licencia AGPLv3">
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.3.4-1b4965?style=flat-square" alt="Versión 1.3.4">
 </p>
 
 ---
@@ -21,7 +22,12 @@ VetsLAN es una aplicación web dockerizada diseñada para operar en la **red loc
 
 ---
 
-## ✨ Novedades de la versión v1.3.0
+## ✨ Novedades de la versión v1.3.4 (Mejoras visuales y confort ocular)
+
+* **Modo oscuro global para cuidar la vista:** Interfaz rediseñada con tonos oscuros suaves en todas las pantallas para reducir la fatiga visual durante jornadas largas en consultorio y mostrador.
+* **Impresión inteligente en papel:** Al imprimir historias clínicas, el sistema cambia automáticamente a fondo blanco y texto negro para ahorrar tinta/tóner y mantener la legibilidad legal.
+* **Portada animada en `SUPERADMIN`:** Fondo oscuro con siluetas animadas sutiles en el panel de administración de usuarios.
+* **Estilos centralizados:** Hoja de estilos unificada en `app/static/style.css` servida desde FastAPI para un mantenimiento más limpio y mayor velocidad de carga.
 
 * **Historia clínica optimizada:** La sección **Nueva Evolución Clínica** se ubica ahora por encima del suministro de medicamentos para seguir el flujo natural de consulta.
 * **Registro de Alimento / Ración:** Nuevo campo opcional en cada evolución clínica (visible en ficha, editable e incluido en la impresión).

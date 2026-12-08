@@ -1,0 +1,192 @@
+/* =========================================
+   MODO OSCURO GLOBAL (DESCANSADO PARA LA VISTA)
+   ========================================= */
+body {
+    background: #0f172a;
+    color: #e2e8f0;
+}
+
+h1, h2, h3 {
+    color: #7dd3fc;
+}
+
+a {
+    color: #38bdf8;
+}
+
+.topbar {
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid #334155;
+    color: #f8fafc;
+}
+
+.card {
+    background: #1e293b;
+    border-color: #334155;
+}
+
+.entrada {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+.guide {
+    background: rgba(30, 58, 95, 0.45);
+    border-left-color: #38bdf8;
+    color: #e2e8f0;
+}
+
+.help {
+    color: #94a3b8;
+}
+
+input, select, textarea {
+    background: #0f172a;
+    color: #f1f5f9;
+    border-color: #475569;
+}
+
+input:focus, select:focus, textarea:focus {
+    outline: 1px solid #38bdf8;
+    border-color: #38bdf8;
+}
+
+table {
+    background: #1e293b;
+    color: #e2e8f0;
+}
+
+th {
+    background: #0f172a;
+    color: #7dd3fc;
+}
+
+td {
+    border-bottom-color: #334155;
+}
+
+.restringido {
+    background: #1e293b;
+    border-left-color: #64748b;
+    color: #cbd5e1;
+}
+
+.alerta {
+    background: rgba(180, 83, 9, 0.25);
+    color: #fde68a;
+    border-left-color: #f59e0b;
+}
+
+details.editar-datos summary {
+    color: #7dd3fc;
+}
+
+.msg {
+    background: rgba(6, 95, 70, 0.45);
+    color: #6ee7b7;
+    border: 1px solid #10b981;
+}
+
+.err {
+    background: rgba(153, 27, 27, 0.45);
+    color: #fca5a5;
+    border: 1px solid #ef4444;
+}
+
+/* =========================================
+   ANIMACIÓN DE FONDO (SOLO SUPERADMIN)
+   ========================================= */
+body.superadmin-bg {
+    background: linear-gradient(180deg, #0b1120 0%, #111827 100%);
+    min-height: 100vh;
+    overflow-x: hidden;
+}
+
+.bg-animado {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.contenedor-superadmin {
+    position: relative;
+    z-index: 1;
+    max-width: 1180px;
+    margin: 0 auto;
+}
+
+body.superadmin-bg .card,
+body.superadmin-bg .topbar {
+    background: rgba(15, 23, 42, 0.86);
+    backdrop-filter: blur(6px);
+}
+
+.animal {
+    position: absolute;
+    opacity: 0.12;
+    fill: #94a3b8;
+    will-change: transform;
+}
+
+.perro-1 {
+    bottom: 8%;
+    width: 110px;
+    animation: caminar-der 28s linear infinite, paso 0.7s ease-in-out infinite;
+}
+
+.gato-1 {
+    bottom: 34%;
+    width: 85px;
+    opacity: 0.09;
+    animation: caminar-izq 36s linear infinite, paso 0.85s ease-in-out infinite;
+    animation-delay: -10s;
+}
+
+.perro-2 {
+    bottom: 64%;
+    width: 95px;
+    opacity: 0.07;
+    animation: caminar-der 44s linear infinite, paso 0.9s ease-in-out infinite;
+    animation-delay: -22s;
+}
+
+.gato-2 {
+    bottom: 82%;
+    width: 70px;
+    opacity: 0.06;
+    animation: caminar-izq 50s linear infinite, paso 1s ease-in-out infinite;
+    animation-delay: -5s;
+}
+
+@keyframes caminar-der {
+    0%   { left: -140px; }
+    100% { left: calc(100% + 140px); }
+}
+
+@keyframes caminar-izq {
+    0%   { left: calc(100% + 140px); transform: scaleX(-1); }
+    100% { left: -140px; transform: scaleX(-1); }
+}
+
+@keyframes paso {
+    0%, 100% { margin-bottom: 0px; }
+    50%      { margin-bottom: 6px; }
+}
+
+/* =========================================
+   IMPRESIÓN EN PAPEL (SIEMPRE FONDO BLANCO)
+   ========================================= */
+@media print {
+    body, .card, .entrada {
+        background: #fff !important;
+        color: #000 !important;
+    }
+    h1, h2, h3 {
+        color: #000 !important;
+    }
+    .bg-animado {
+        display: none !important;
+    }
+}

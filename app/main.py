@@ -10,6 +10,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 import secrets
 from urllib.parse import quote_plus
+from fastapi.staticfiles import StaticFiles
 
 PRECIO_SOCIO = 780
 PRECIO_PAGO_UNICO = 2000
@@ -172,7 +173,7 @@ app.add_middleware(
     https_only=False,
 )
 templates = Jinja2Templates(directory="app/templates")
-
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 @app.middleware("http")
 async def agregar_cabeceras_seguridad(request: Request, call_next):
