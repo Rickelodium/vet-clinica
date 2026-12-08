@@ -5,3 +5,4 @@ __pycache__/
 # Respaldos locales de base de datos
 *.sql
 !db/init.sql
+backups/

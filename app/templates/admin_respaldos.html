@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Respaldos y Calendario - SUPERADMIN</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 1.2rem; border-radius: 8px; margin-bottom: 1.5rem; }
+        .topbar a { color: #fff; text-decoration: none; font-weight: 600; margin-right: 1rem; }
+        .topbar button { background: #dc2626; color: #fff; border: none; padding: 0.45rem 0.85rem; border-radius: 4px; cursor: pointer; font-weight: 600; }
+        .card { border: 1px solid #334155; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+        .field { display: flex; flex-direction: column; }
+        .field label { font-weight: 600; font-size: 0.88rem; margin-bottom: 0.3rem; }
+        input, select, button { padding: 0.55rem; border-radius: 4px; border: 1px solid #475569; font-size: 0.92rem; }
+        button, .btn { background: #0284c7; color: #fff; border: none; cursor: pointer; font-weight: 600; text-decoration: none; display: inline-block; padding: 0.6rem 1.1rem; border-radius: 5px; }
+        .btn-verde { background: #15803d; }
+        .msg { padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; }
+        table { width: 100%; border-collapse: collapse; margin-top: 0.8rem; }
+        th, td { padding: 0.65rem; border-bottom: 1px solid #334155; text-align: left; }
+    </style>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="topbar">
+        <div><strong>{{ user.nombre_completo }}</strong> (SUPERADMIN)</div>
+        <div style="display: flex; align-items: center;">
+            <a href="/admin/usuarios">← Volver a Usuarios</a>
+            <form method="post" action="/logout" style="margin: 0;">
+                <button type="submit">Cerrar sesión</button>
+            </form>
+        </div>
+    </div>
+
+    <h1>Respaldos de Base de Datos</h1>
+    {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+
+    <div class="card">
+        <h3>1. Respaldo Manual Inmediato</h3>
+        <p class="help">Descarga una copia completa de toda la base de datos en formato <code>.sql</code> ahora mismo.</p>
+        <a href="/admin/respaldos/descargar-ahora" class="btn btn-verde">⬇ Descargar Base de Datos (.sql)</a>
+    </div>
+
+    <div class="card">
+        <h3>2. Programar Respaldo Automático (Calendario)</h3>
+        <p class="help">El sistema generará y guardará el respaldo automáticamente en la carpeta <code>backups/</code> del servidor en la fecha y hora elegidas.</p>
+        <form method="post" action="/admin/respaldos/programar">
+            <div class="grid">
+                <div class="field">
+                    <label for="activo">Estado</label>
+                    <select id="activo" name="activo">
+                        <option value="1" {% if config.activo %}selected{% endif %}>Activado</option>
+                        <option value="0" {% if not config.activo %}selected{% endif %}>Desactivado</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="frecuencia">Frecuencia</label>
+                    <select id="frecuencia" name="frecuencia" onchange="actualizarCampos()">
+                        <option value="FECHA_UNICA" {% if config.frecuencia == 'FECHA_UNICA' %}selected{% endif %}>Fecha específica (Almanaque)</option>
+                        <option value="DIARIO" {% if config.frecuencia == 'DIARIO' %}selected{% endif %}>Todos los días</option>
+                        <option value="SEMANAL" {% if config.frecuencia == 'SEMANAL' %}selected{% endif %}>Semanal (mismo día de la semana)</option>
+                        <option value="MENSUAL" {% if config.frecuencia == 'MENSUAL' %}selected{% endif %}>Mensual (mismo día del mes)</option>
+                    </select>
+                </div>
+
+                <div class="field" id="campo-fecha">
+                    <label for="fecha_programada">Fecha en el almanaque</label>
+                    <input id="fecha_programada" type="date" name="fecha_programada" value="{{ config.fecha_programada or hoy }}">
+                    <small class="help">Para Semanal o Mensual, se toma el día de esta fecha como referencia.</small>
+                </div>
+
+                <div class="field">
+                    <label for="hora_programada">Hora de ejecución</label>
+                    <input id="hora_programada" type="time" name="hora_programada" value="{{ config.hora_programada or '23:00' }}" required>
+                </div>
+            </div>
+            <div style="margin-top: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem;">
+                <button type="submit">Guardar programación</button>
+                <small class="help">
+                    Último respaldo automático: <strong>{{ config.ultimo_respaldo or 'Ninguno todavía' }}</strong>
+                </small>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3>3. Respaldos Automáticos Guardados en el Servidor</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Archivo</th>
+                    <th>Tamaño</th>
+                    <th>Fecha</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in archivos %}
+                <tr>
+                    <td><code>{{ a.nombre }}</code></td>
+                    <td>{{ a.tamano }}</td>
+                    <td>{{ a.fecha }}</td>
+                    <td><a href="/admin/respaldos/archivo/{{ a.nombre }}" class="btn" style="padding: 0.35rem 0.7rem; font-size: 0.85rem;">Descargar</a></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4" class="help">Todavía no hay respaldos automáticos guardados en el servidor.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        function actualizarCampos() {
+            const freq = document.getElementById("frecuencia").value;
+            document.getElementById("campo-fecha").style.display = (freq === "DIARIO") ? "none" : "flex";
+        }
+        actualizarCampos();
+    </script>
+</body>
+</html>

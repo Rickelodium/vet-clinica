@@ -21,6 +21,8 @@ services:
     build: .
     container_name: vet_web
     restart: unless-stopped
+    volumes:
+      - ./backups:/app/backups
     depends_on:
       db:
         condition: service_healthy
@@ -32,6 +34,7 @@ services:
       SECRET_KEY: ${SECRET_KEY}
     expose:
       - "8000"
+      
 
   nginx:
     image: nginx:alpine

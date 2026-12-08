@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.3.4-1b4965?style=flat-square" alt="Versión 1.3.4">
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.3.5-1b4965?style=flat-square" alt="Versión 1.3.5">
   <img src="https://img.shields.io/badge/FastAPI-0.100%2B-005571?style=flat-square&logo=fastapi" alt="FastAPI">
   <img src="https://img.shields.io/badge/MariaDB-11-003545?style=flat-square&logo=mariadb" alt="MariaDB">
   <img src="https://img.shields.io/badge/Docker-Containerized-2496ED?style=flat-square&logo=docker" alt="Docker">
@@ -17,6 +17,14 @@
 ## 🎯 ¿Qué es VetsLAN?
 
 VetsLAN es una aplicación web dockerizada diseñada para operar en la **red local (LAN)** de una clínica veterinaria mediante un proxy inverso con **Nginx** (puerto 80). Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin depender de internet ni pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
+---
+
+## ✨ Novedades de la versión v1.3.5 (Respaldos de Base de Datos y Calendario)
+
+* **Respaldo manual inmediato (`SUPERADMIN`):** Nuevo panel **Respaldos BD** con botón de descarga directa para generar y bajar una copia completa de la base de datos en formato `.sql` en cualquier momento.
+* **Respaldos automáticos por almanaque (Schedule):** Permite programar copias de seguridad automáticas eligiendo **fecha específica**, **diario**, **semanal** o **mensual** y la hora exacta de ejecución, sin intervención manual.
+* **Almacenamiento local y descargas:** Los respaldos automáticos se guardan en la carpeta local `backups/` (excluida de Git en `.gitignore`) y pueden descargarse directamente desde el panel de `SUPERADMIN`.
+* **Trazabilidad en auditoría:** Tanto las descargas manuales (`DESCARGAR_RESPALDO`), los cambios de programación (`CONFIG_RESPALDO`) como las ejecuciones automáticas (`RESPALDO_AUTO`) quedan registrados en el log de auditoría.
 
 ---
 

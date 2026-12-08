@@ -1,19 +1,22 @@
 import os
+import asyncio
+import secrets
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime
 from typing import Optional, List
+from urllib.parse import quote_plus
 import bcrypt
 import pymysql
 from fastapi import FastAPI, Request, Form, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
-import secrets
-from urllib.parse import quote_plus
-from fastapi.staticfiles import StaticFiles
 
 PRECIO_SOCIO = 780
 PRECIO_PAGO_UNICO = 2000
+BACKUP_DIR = "/app/backups"
+os.makedirs(BACKUP_DIR, exist_ok=True)
 
 
 def obtener_conexion():
@@ -153,15 +156,108 @@ def inicializar_usuarios_por_defecto():
                 cursor.execute("ALTER TABLE auditoria_logs ADD COLUMN equipo VARCHAR(120) NULL")
             except Exception:
                 pass
+
+            cursor.execute(
+                """CREATE TABLE IF NOT EXISTS config_respaldos (
+                    id INT PRIMARY KEY DEFAULT 1,
+                    activo TINYINT(1) NOT NULL DEFAULT 0,
+                    frecuencia VARCHAR(20) NOT NULL DEFAULT 'DIARIO',
+                    fecha_programada DATE NULL,
+                    hora_programada VARCHAR(5) NOT NULL DEFAULT '23:00',
+                    ultimo_respaldo DATETIME NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""
+            )
+            cursor.execute(
+                "INSERT IGNORE INTO config_respaldos (id, activo, frecuencia, hora_programada) VALUES (1, 0, 'DIARIO', '23:00')"
+            )
         conn.commit()
     finally:
         conn.close()
 
 
+def generar_sql_respaldo() -> str:
+    conn = obtener_conexion()
+    lineas = [
+        f"-- Respaldo VetsLAN generado el {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+        "SET FOREIGN_KEY_CHECKS=0;",
+        "",
+    ]
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SHOW TABLES")
+            tablas = [list(r.values())[0] for r in cursor.fetchall()]
+            for tabla in tablas:
+                cursor.execute(f"SHOW CREATE TABLE `{tabla}`")
+                create_sql = cursor.fetchone()["Create Table"]
+                lineas.append(f"DROP TABLE IF EXISTS `{tabla}`;")
+                lineas.append(f"{create_sql};")
+                cursor.execute(f"SELECT * FROM `{tabla}`")
+                filas = cursor.fetchall()
+                for fila in filas:
+                    cols = ", ".join(f"`{c}`" for c in fila.keys())
+                    vals = ", ".join(conn.escape(v) for v in fila.values())
+                    lineas.append(f"INSERT INTO `{tabla}` ({cols}) VALUES ({vals});")
+                lineas.append("")
+    finally:
+        conn.close()
+    lineas.append("SET FOREIGN_KEY_CHECKS=1;")
+    return "\n".join(lineas)
+
+
+async def tarea_respaldos_programados():
+    while True:
+        await asyncio.sleep(60)
+        try:
+            ahora = datetime.now()
+            hora_actual = ahora.strftime("%H:%M")
+            conn = obtener_conexion()
+            try:
+                with conn.cursor() as cursor:
+                    cursor.execute("SELECT * FROM config_respaldos WHERE id = 1")
+                    cfg = cursor.fetchone()
+                    if not cfg or not cfg["activo"] or cfg["hora_programada"] != hora_actual:
+                        continue
+                    if cfg["ultimo_respaldo"] and cfg["ultimo_respaldo"].strftime("%Y-%m-%d %H:%M") == ahora.strftime("%Y-%m-%d %H:%M"):
+                        continue
+
+                    freq = cfg["frecuencia"]
+                    f_prog = cfg["fecha_programada"]
+                    debe_ejecutar = (
+                        freq == "DIARIO"
+                        or (freq == "FECHA_UNICA" and f_prog == ahora.date())
+                        or (freq == "SEMANAL" and f_prog and f_prog.weekday() == ahora.weekday())
+                        or (freq == "MENSUAL" and f_prog and f_prog.day == ahora.day)
+                    )
+                    if not debe_ejecutar:
+                        continue
+
+                    nombre_archivo = f"respaldo_auto_{ahora.strftime('%Y%m%d_%H%M%S')}.sql"
+                    ruta = os.path.join(BACKUP_DIR, nombre_archivo)
+                    with open(ruta, "w", encoding="utf-8") as f:
+                        f.write(generar_sql_respaldo())
+
+                    nuevo_activo = 0 if freq == "FECHA_UNICA" else 1
+                    cursor.execute(
+                        "UPDATE config_respaldos SET ultimo_respaldo = NOW(), activo = %s WHERE id = 1",
+                        (nuevo_activo,),
+                    )
+                    cursor.execute(
+                        "INSERT INTO auditoria_logs (usuario, rol, accion, detalle, ip_origen, equipo) VALUES (%s, %s, %s, %s, %s, %s)",
+                        ("Sistema Automático", "SUPERADMIN", "RESPALDO_AUTO", f"Generó respaldo programado: {nombre_archivo}", "localhost", "Servidor"),
+                    )
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception:
+            pass
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     inicializar_usuarios_por_defecto()
+    tarea = asyncio.create_task(tarea_respaldos_programados())
     yield
+    tarea.cancel()
 
 
 app = FastAPI(title="Sistema Veterinario", lifespan=lifespan)
@@ -174,6 +270,7 @@ app.add_middleware(
 )
 templates = Jinja2Templates(directory="app/templates")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
 
 @app.middleware("http")
 async def agregar_cabeceras_seguridad(request: Request, call_next):
@@ -1081,3 +1178,105 @@ def resetear_password_usuario(request: Request, usuario_id: int):
 
     mensaje = f"Clave de {objetivo['username']} reseteada. Nueva clave temporal: {clave_temporal} (deberá cambiarla al ingresar)."
     return RedirectResponse(url=f"/admin/usuarios?msg={quote_plus(mensaje)}", status_code=303)
+
+
+@app.get("/admin/respaldos", response_class=HTMLResponse)
+def vista_respaldos(request: Request, msg: str = ""):
+    user = usuario_actual(request)
+    if not user:
+        return RedirectResponse(url="/login", status_code=303)
+    if user["rol"] != "SUPERADMIN":
+        raise HTTPException(status_code=403, detail="Acceso exclusivo para SUPERADMIN.")
+
+    conn = obtener_conexion()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT * FROM config_respaldos WHERE id = 1")
+            config = cursor.fetchone()
+    finally:
+        conn.close()
+
+    archivos = []
+    if os.path.isdir(BACKUP_DIR):
+        for nombre in sorted(os.listdir(BACKUP_DIR), reverse=True):
+            if nombre.endswith(".sql"):
+                ruta = os.path.join(BACKUP_DIR, nombre)
+                stat = os.stat(ruta)
+                archivos.append({
+                    "nombre": nombre,
+                    "tamano": f"{stat.st_size / 1024:.1f} KB",
+                    "fecha": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+                })
+
+    return templates.TemplateResponse(
+        "admin_respaldos.html",
+        {"request": request, "user": user, "config": config, "archivos": archivos, "msg": msg, "hoy": date.today().isoformat()},
+    )
+
+
+@app.get("/admin/respaldos/descargar-ahora")
+def descargar_respaldo_ahora(request: Request):
+    user = usuario_actual(request)
+    if not user or user["rol"] != "SUPERADMIN":
+        raise HTTPException(status_code=403, detail="Acceso denegado.")
+
+    contenido = generar_sql_respaldo()
+    nombre = f"respaldo_vetslan_{datetime.now().strftime('%Y%m%d_%H%M%S')}.sql"
+    conn = obtener_conexion()
+    try:
+        with conn.cursor() as cursor:
+            registrar_auditoria(cursor, request, user, "DESCARGAR_RESPALDO", f"Descargó respaldo manual: {nombre}")
+        conn.commit()
+    finally:
+        conn.close()
+
+    return Response(
+        content=contenido,
+        media_type="application/sql",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
+
+
+@app.post("/admin/respaldos/programar")
+def programar_respaldo(
+    request: Request,
+    activo: int = Form(0),
+    frecuencia: str = Form("DIARIO"),
+    fecha_programada: Optional[str] = Form(None),
+    hora_programada: str = Form("23:00"),
+):
+    user = usuario_actual(request)
+    if not user or user["rol"] != "SUPERADMIN":
+        raise HTTPException(status_code=403, detail="Acceso denegado.")
+
+    freq_valida = frecuencia if frecuencia in ("FECHA_UNICA", "DIARIO", "SEMANAL", "MENSUAL") else "DIARIO"
+    fecha_val = fecha_programada if fecha_programada and fecha_programada.strip() else None
+    conn = obtener_conexion()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "UPDATE config_respaldos SET activo = %s, frecuencia = %s, fecha_programada = %s, hora_programada = %s WHERE id = 1",
+                (1 if activo == 1 else 0, freq_valida, fecha_val, hora_programada[:5]),
+            )
+            registrar_auditoria(
+                cursor, request, user, "CONFIG_RESPALDO",
+                f"Programación de respaldo: {'ACTIVO' if activo == 1 else 'INACTIVO'} | {freq_valida} | Fecha: {fecha_val or '-'} | Hora: {hora_programada[:5]}",
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    return RedirectResponse(url="/admin/respaldos?msg=Programación+guardada+correctamente", status_code=303)
+
+
+@app.get("/admin/respaldos/archivo/{nombre_archivo}")
+def descargar_archivo_respaldo(request: Request, nombre_archivo: str):
+    user = usuario_actual(request)
+    if not user or user["rol"] != "SUPERADMIN":
+        raise HTTPException(status_code=403, detail="Acceso denegado.")
+    if "/" in nombre_archivo or "\\" in nombre_archivo or ".." in nombre_archivo or not nombre_archivo.endswith(".sql"):
+        raise HTTPException(status_code=400, detail="Nombre de archivo inválido.")
+
+    ruta = os.path.join(BACKUP_DIR, nombre_archivo)
+    if not os.path.isfile(ruta):
+        raise HTTPException(status_code=404, detail="Archivo no encontrado.")
+    return FileResponse(path=ruta, filename=nombre_archivo, media_type="application/sql")
