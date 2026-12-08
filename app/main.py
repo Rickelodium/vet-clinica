@@ -1,7 +1,7 @@
 import os
 from contextlib import asynccontextmanager
 from datetime import date
-from typing import Optional
+from typing import Optional, List
 import bcrypt
 import pymysql
 from fastapi import FastAPI, Request, Form, HTTPException
@@ -33,16 +33,48 @@ def obtener_ip(request: Request) -> str:
     return request.client.host if request.client else "desconocida"
 
 
+def obtener_equipo(request: Request) -> str:
+    equipo_id = getattr(request.state, "equipo_id", None) or request.cookies.get("vet_equipo") or "PC-DESCONOCIDO"
+    ua = request.headers.get("user-agent", "").lower()
+
+    if "windows" in ua:
+        so = "Windows"
+    elif "android" in ua:
+        so = "Android"
+    elif "iphone" in ua or "ipad" in ua:
+        so = "iOS"
+    elif "mac os" in ua:
+        so = "macOS"
+    elif "linux" in ua:
+        so = "Linux"
+    else:
+        so = "Otro SO"
+
+    if "edg/" in ua:
+        nav = "Edge"
+    elif "firefox" in ua:
+        nav = "Firefox"
+    elif "chrome" in ua:
+        nav = "Chrome"
+    elif "safari" in ua:
+        nav = "Safari"
+    else:
+        nav = "Navegador"
+
+    return f"{equipo_id} ({so} / {nav})"
+
+
 def registrar_auditoria(cursor, request: Request, user: dict, accion: str, detalle: str):
     cursor.execute(
-        """INSERT INTO auditoria_logs (usuario, rol, accion, detalle, ip_origen)
-           VALUES (%s, %s, %s, %s, %s)""",
+        """INSERT INTO auditoria_logs (usuario, rol, accion, detalle, ip_origen, equipo)
+           VALUES (%s, %s, %s, %s, %s, %s)""",
         (
             f"{user['nombre_completo']} ({user['username']})",
             user["rol"],
             accion,
             detalle,
             obtener_ip(request),
+            obtener_equipo(request),
         ),
     )
 
@@ -62,6 +94,11 @@ def inicializar_usuarios_por_defecto():
             cursor.execute("ALTER TABLE usuarios MODIFY COLUMN rol VARCHAR(20) NOT NULL")
             try:
                 cursor.execute("ALTER TABLE usuarios ADD COLUMN debe_cambiar_password TINYINT(1) NOT NULL DEFAULT 0")
+            except Exception:
+                pass
+
+            try:
+                cursor.execute("ALTER TABLE historias_clinicas ADD COLUMN alimento_racion VARCHAR(255) NULL")
             except Exception:
                 pass
 
@@ -106,10 +143,15 @@ def inicializar_usuarios_por_defecto():
                     accion VARCHAR(60) NOT NULL,
                     detalle TEXT NOT NULL,
                     ip_origen VARCHAR(45) NULL,
+                    equipo VARCHAR(120) NULL,
                     INDEX idx_fecha (fecha),
                     INDEX idx_accion (accion)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""
             )
+            try:
+                cursor.execute("ALTER TABLE auditoria_logs ADD COLUMN equipo VARCHAR(120) NULL")
+            except Exception:
+                pass
         conn.commit()
     finally:
         conn.close()
@@ -134,7 +176,22 @@ templates = Jinja2Templates(directory="app/templates")
 
 @app.middleware("http")
 async def agregar_cabeceras_seguridad(request: Request, call_next):
+    equipo_id = request.cookies.get("vet_equipo")
+    es_nuevo = False
+    if not equipo_id:
+        equipo_id = f"PC-{secrets.token_hex(2).upper()}"
+        es_nuevo = True
+    request.state.equipo_id = equipo_id
+
     response = await call_next(request)
+    if es_nuevo:
+        response.set_cookie(
+            key="vet_equipo",
+            value=equipo_id,
+            max_age=60 * 60 * 24 * 365 * 5,
+            httponly=True,
+            samesite="lax",
+        )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
@@ -490,6 +547,7 @@ def agregar_historia(
     diagnostico: str = Form(..., min_length=2),
     tratamiento: str = Form(..., min_length=2),
     peso_kg: Optional[str] = Form(None),
+    alimento_racion: Optional[str] = Form(None),
 ):
     user = usuario_actual(request)
     if not user:
@@ -498,12 +556,13 @@ def agregar_historia(
         raise HTTPException(status_code=403, detail="Acceso denegado: solo el personal veterinario puede registrar historias clínicas.")
 
     peso_valor = float(peso_kg) if peso_kg and peso_kg.strip() else None
+    alimento_valor = alimento_racion.strip()[:255] if alimento_racion and alimento_racion.strip() else None
     conn = obtener_conexion()
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                "INSERT INTO historias_clinicas (paciente_id, fecha_consulta, motivo, diagnostico, tratamiento, peso_kg, veterinario_nombre) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                (paciente_id, fecha_consulta, motivo.strip(), diagnostico.strip(), tratamiento.strip(), peso_valor, user["nombre_completo"]),
+                "INSERT INTO historias_clinicas (paciente_id, fecha_consulta, motivo, diagnostico, tratamiento, peso_kg, alimento_racion, veterinario_nombre) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                (paciente_id, fecha_consulta, motivo.strip(), diagnostico.strip(), tratamiento.strip(), peso_valor, alimento_valor, user["nombre_completo"]),
             )
             historia_id = cursor.lastrowid
             registrar_auditoria(
@@ -526,6 +585,7 @@ def editar_historia(
     diagnostico: str = Form(..., min_length=2),
     tratamiento: str = Form(..., min_length=2),
     peso_kg: Optional[str] = Form(None),
+    alimento_racion: Optional[str] = Form(None),
 ):
     user = usuario_actual(request)
     if not user:
@@ -534,14 +594,15 @@ def editar_historia(
         raise HTTPException(status_code=403, detail="Acceso denegado: solo el personal veterinario puede editar historias clínicas.")
 
     peso_valor = float(peso_kg) if peso_kg and peso_kg.strip() else None
+    alimento_valor = alimento_racion.strip()[:255] if alimento_racion and alimento_racion.strip() else None
     conn = obtener_conexion()
     try:
         with conn.cursor() as cursor:
             cursor.execute(
                 """UPDATE historias_clinicas
-                   SET fecha_consulta = %s, motivo = %s, diagnostico = %s, tratamiento = %s, peso_kg = %s
+                   SET fecha_consulta = %s, motivo = %s, diagnostico = %s, tratamiento = %s, peso_kg = %s, alimento_racion = %s
                    WHERE id = %s AND paciente_id = %s""",
-                (fecha_consulta, motivo.strip(), diagnostico.strip(), tratamiento.strip(), peso_valor, historia_id, paciente_id),
+                (fecha_consulta, motivo.strip(), diagnostico.strip(), tratamiento.strip(), peso_valor, alimento_valor, historia_id, paciente_id),
             )
             registrar_auditoria(
                 cursor, request, user, "EDITAR_HISTORIA",
@@ -557,9 +618,9 @@ def editar_historia(
 def suministrar_medicamento(
     request: Request,
     paciente_id: int,
-    tipo: str = Form(...),
-    medicamento: str = Form(..., min_length=2, max_length=150),
-    cantidad: str = Form(..., min_length=1, max_length=80),
+    tipo: List[str] = Form(...),
+    medicamento: List[str] = Form(...),
+    cantidad: List[str] = Form(...),
 ):
     user = usuario_actual(request)
     if not user:
@@ -567,20 +628,25 @@ def suministrar_medicamento(
     if user["rol"] != "VET":
         raise HTTPException(status_code=403, detail="Solo los veterinarios pueden suministrar medicamentos.")
 
-    tipo_valido = tipo if tipo in ("Inyección", "Pastillas", "Otro") else "Otro"
     conn = obtener_conexion()
     try:
         with conn.cursor() as cursor:
-            cursor.execute(
-                """INSERT INTO suministros_medicamentos (paciente_id, tipo, medicamento, cantidad, veterinario_nombre)
-                   VALUES (%s, %s, %s, %s, %s)""",
-                (paciente_id, tipo_valido, medicamento.strip(), cantidad.strip(), user["nombre_completo"]),
-            )
-            suministro_id = cursor.lastrowid
-            registrar_auditoria(
-                cursor, request, user, "SUMINISTRAR_MED",
-                f"Suministro #{suministro_id} al paciente #{paciente_id}: [{tipo_valido}] {medicamento.strip()} ({cantidad.strip()})",
-            )
+            for t, med, cant in list(zip(tipo, medicamento, cantidad))[:5]:
+                med_limpio = med.strip()[:150]
+                cant_limpio = cant.strip()[:80]
+                if not med_limpio or not cant_limpio:
+                    continue
+                tipo_valido = t if t in ("Inyección", "Pastillas", "Otro") else "Otro"
+                cursor.execute(
+                    """INSERT INTO suministros_medicamentos (paciente_id, tipo, medicamento, cantidad, veterinario_nombre)
+                       VALUES (%s, %s, %s, %s, %s)""",
+                    (paciente_id, tipo_valido, med_limpio, cant_limpio, user["nombre_completo"]),
+                )
+                suministro_id = cursor.lastrowid
+                registrar_auditoria(
+                    cursor, request, user, "SUMINISTRAR_MED",
+                    f"Suministro #{suministro_id} al paciente #{paciente_id}: [{tipo_valido}] {med_limpio} ({cant_limpio})",
+                )
         conn.commit()
     finally:
         conn.close()
@@ -836,8 +902,8 @@ def panel_auditoria(request: Request, accion: str = "", q: str = ""):
         params.append(accion.strip())
     if q.strip():
         like = f"%{q.strip()}%"
-        condiciones.append("(usuario LIKE %s OR detalle LIKE %s OR ip_origen LIKE %s)")
-        params.extend([like, like, like])
+        condiciones.append("(usuario LIKE %s OR detalle LIKE %s OR ip_origen LIKE %s OR equipo LIKE %s)")
+        params.extend([like, like, like, like])
     where_sql = f"WHERE {' AND '.join(condiciones)}" if condiciones else ""
 
     conn = obtener_conexion()
@@ -888,6 +954,41 @@ def crear_usuario_admin(
         conn.close()
 
     return RedirectResponse(url="/admin/usuarios?msg=Usuario+creado+correctamente", status_code=303)
+
+
+@app.post("/admin/usuarios/{usuario_id}/nombre")
+def editar_nombre_usuario(
+    request: Request,
+    usuario_id: int,
+    nombre_completo: str = Form(..., min_length=2, max_length=120),
+):
+    user = usuario_actual(request)
+    if not user or user["rol"] != "SUPERADMIN":
+        raise HTTPException(status_code=403, detail="Acceso denegado.")
+
+    nuevo_nombre = nombre_completo.strip()
+    conn = obtener_conexion()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT username, nombre_completo FROM usuarios WHERE id = %s", (usuario_id,))
+            objetivo = cursor.fetchone()
+            if not objetivo:
+                return RedirectResponse(url="/admin/usuarios?error=Usuario+no+encontrado", status_code=303)
+
+            cursor.execute("UPDATE usuarios SET nombre_completo = %s WHERE id = %s", (nuevo_nombre, usuario_id))
+            registrar_auditoria(
+                cursor, request, user, "EDITAR_NOMBRE",
+                f"Cambió nombre de '{objetivo['username']}' de '{objetivo['nombre_completo']}' a '{nuevo_nombre}'",
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    if user["id"] == usuario_id:
+        user["nombre_completo"] = nuevo_nombre
+        request.session["user"] = user
+
+    return RedirectResponse(url="/admin/usuarios?msg=Nombre+actualizado+correctamente", status_code=303)
 
 
 @app.post("/admin/usuarios/{usuario_id}/rol")

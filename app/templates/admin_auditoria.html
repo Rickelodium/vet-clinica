@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <title>Registro de Auditoría</title>
     <style>
-        body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
+        body { font-family: system-ui, sans-serif; max-width: 1200px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
         h1 { color: #1b4965; margin-bottom: 0.5rem; }
         .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.75rem 1.2rem; border-radius: 8px; margin-bottom: 1.2rem; }
         .topbar a { color: #fff; text-decoration: none; margin-right: 1rem; font-weight: 600; }
@@ -13,10 +13,10 @@
         .filtros { display: flex; gap: 0.7rem; flex-wrap: wrap; align-items: center; }
         input, select, button { padding: 0.5rem; font-size: 0.9rem; border-radius: 4px; border: 1px solid #ccc; }
         button { background: #1b4965; color: #fff; border: none; cursor: pointer; padding: 0.55rem 1rem; }
-        table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.88rem; }
+        table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.86rem; }
         th, td { padding: 0.6rem; border-bottom: 1px solid #dee2e6; text-align: left; vertical-align: top; }
         th { background: #e9ecef; color: #1b4965; }
-        .badge { display: inline-block; padding: 0.2rem 0.5rem; border-radius: 10px; font-size: 0.78rem; font-weight: 600; background: #dbeafe; color: #1e40af; }
+        .badge { display: inline-block; padding: 0.2rem 0.5rem; border-radius: 10px; font-size: 0.76rem; font-weight: 600; background: #dbeafe; color: #1e40af; }
         .rol-admin { background: #d1fae5; color: #065f46; }
         .rol-vet { background: #fef3c7; color: #92400e; }
         .rol-super { background: #fee2e2; color: #991b1b; }
@@ -46,7 +46,7 @@
                     <option value="{{ a }}" {% if a == accion_sel %}selected{% endif %}>{{ a }}</option>
                 {% endfor %}
             </select>
-            <input type="text" name="q" value="{{ q }}" placeholder="Buscar usuario, detalle o IP..." style="flex: 1; min-width: 220px;">
+            <input type="text" name="q" value="{{ q }}" placeholder="Buscar usuario, detalle, equipo o IP..." style="flex: 1; min-width: 220px;">
             <button type="submit">Filtrar</button>
             <a href="/admin/auditoria" style="font-size: 0.9rem;">Limpiar</a>
         </form>
@@ -60,6 +60,7 @@
                 <th>Rol</th>
                 <th>Acción</th>
                 <th>Detalle</th>
+                <th>Equipo / PC</th>
                 <th>IP</th>
             </tr>
         </thead>
@@ -75,11 +76,12 @@
                 </td>
                 <td><span class="badge">{{ log.accion }}</span></td>
                 <td>{{ log.detalle }}</td>
+                <td style="white-space: nowrap;">{{ log.equipo or '-' }}</td>
                 <td style="white-space: nowrap;">{{ log.ip_origen or '-' }}</td>
             </tr>
             {% else %}
             <tr>
-                <td colspan="6" style="text-align: center; color: #666;">No hay registros de auditoría para este filtro.</td>
+                <td colspan="7" style="text-align: center; color: #666;">No hay registros de auditoría para este filtro.</td>
             </tr>
             {% endfor %}
         </tbody>

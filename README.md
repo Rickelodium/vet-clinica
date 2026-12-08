@@ -5,6 +5,7 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.3.0-1b4965?style=flat-square" alt="Versión 1.3.0">
   <img src="https://img.shields.io/badge/FastAPI-0.100%2B-005571?style=flat-square&logo=fastapi" alt="FastAPI">
   <img src="https://img.shields.io/badge/MariaDB-11-003545?style=flat-square&logo=mariadb" alt="MariaDB">
   <img src="https://img.shields.io/badge/Docker-Containerized-2496ED?style=flat-square&logo=docker" alt="Docker">
@@ -20,15 +21,26 @@ VetsLAN es una aplicación web dockerizada diseñada para operar en la **red loc
 
 ---
 
+## ✨ Novedades de la versión v1.3.0
+
+* **Historia clínica optimizada:** La sección **Nueva Evolución Clínica** se ubica ahora por encima del suministro de medicamentos para seguir el flujo natural de consulta.
+* **Registro de Alimento / Ración:** Nuevo campo opcional en cada evolución clínica (visible en ficha, editable e incluido en la impresión).
+* **Suministro múltiple de medicamentos:** El veterinario puede cargar hasta **5 medicamentos o insumos** en una misma consulta, manteniendo la edición o eliminación individual mientras sigan pendientes en caja.
+* **Edición de nombres en `SUPERADMIN`:** Posibilidad de corregir el nombre completo de cualquier usuario registrado, dejando constancia del cambio (`EDITAR_NOMBRE`) en la auditoría.
+* **Identificación de Equipo / PC en Auditoría:** Cada puesto de la red local recibe un identificador persistente (`PC-XXXX (SO / Navegador)`) para distinguir exactamente desde qué computadora se realizó cada operación, incluso detrás del NAT de Docker.
+* **Respaldos locales protegidos:** `.gitignore` configurado para excluir automáticamente los volcados `.sql` locales y evitar subidas accidentales de datos privados.
+
+---
+
 ## 🔐 Seguridad, Roles y Control de Acceso
 
 El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones seguras, cabeceras HTTP de protección y cambio obligatorio de contraseña en el primer ingreso o tras un reseteo. El acceso está dividido en **3 perfiles cerrados**:
 
 | Rol | Perfil | Permisos Clave | Restricciones |
 | :--- | :--- | :--- | :--- |
-| **`SUPERADMIN`** | Dueño / Sistemas | Creación de usuarios, cambio de roles, reseteo de claves con contraseña temporal y acceso exclusivo al **Registro de Auditoría**. | No interviene en caja ni accede a historias clínicas. |
+| **`SUPERADMIN`** | Dueño / Sistemas | Creación de usuarios, edición de nombres, cambio de roles, reseteo de claves con contraseña temporal y acceso exclusivo al **Registro de Auditoría**. | No interviene en caja ni accede a historias clínicas. |
 | **`ADMIN`** | Recepción / Caja | Altas y edición de propietarios/mascotas, control de planes (Socio Mensual / Pago Único), cobro de medicamentos, corrección de montos y registro de devoluciones. | **No ve** diagnósticos, alertas médicas ni historias clínicas. |
-| **`VET`** | Médico Veterinario | Historias clínicas (vista de 5 años + archivo histórico), edición de evoluciones, impresión legal (Ley N° 18.471), alertas médicas y suministro de medicamentos. | **No ve** precios, montos cobrados ni estados de cuenta. |
+| **`VET`** | Médico Veterinario | Historias clínicas (vista de 5 años + archivo histórico), registro de alimento/ración, edición de evoluciones, impresión legal (Ley N° 18.471), alertas médicas y suministro de hasta 5 medicamentos por consulta. | **No ve** precios, montos cobrados ni estados de cuenta. |
 
 ---
 
@@ -36,13 +48,13 @@ El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones seguras, cabec
 
 ### Gestión de Usuarios
 * **Cuentas individuales:** El `SUPERADMIN` crea cuentas personales para cada recepcionista (`ADMIN`) y médico (`VET`), asegurando que cada acción quede firmada por la persona real.
-* **Cambio de rol y recuperación:** Permite reasignar roles y generar claves temporales aleatorias (`vet-xxxxxx`) que obligan al usuario a definir una nueva contraseña al iniciar sesión.
+* **Edición y recuperación:** Permite corregir nombres completos, reasignar roles y generar claves temporales aleatorias (`vet-xxxxxx`) que obligan al usuario a definir una nueva contraseña al iniciar sesión.
 
 ### Registro de Auditoría (`/admin/auditoria`)
 * **Acceso exclusivo:** Bloqueado con error `403` para cualquier rol distinto a `SUPERADMIN`.
 * **Trazabilidad completa:** Registra automáticamente cada inicio de sesión (`LOGIN`), alta y edición de pacientes, renovaciones de plan, evoluciones clínicas, suministros, ediciones, cobros, correcciones de montos, devoluciones y cambios de usuarios.
-* **Datos registrados:** Fecha y hora exacta, usuario, rol, tipo de acción, detalle completo (incluyendo montos anteriores y nuevos en correcciones) y **dirección IP de origen** en la red local.
-* **Búsqueda y filtros:** Permite filtrar los movimientos por tipo de acción, usuario, detalle o IP.
+* **Datos registrados:** Fecha y hora exacta, usuario, rol, tipo de acción, detalle completo, **identificador de Equipo / PC** y dirección IP de origen.
+* **Búsqueda y filtros:** Permite filtrar los movimientos por tipo de acción, usuario, detalle, equipo o IP.
 
 ---
 
@@ -50,10 +62,10 @@ El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones seguras, cabec
 
 El circuito entre consultorio y mostrador funciona directamente desde la ficha de cada paciente:
 
-1. **Suministro (`VET`):** El veterinario carga el tipo (*Inyección*, *Pastillas*, *Otro*), el nombre del medicamento/insumo y la cantidad/dosis. Mientras el ítem siga `PENDIENTE` en caja, el médico puede **editarlo o eliminarlo** si cometió un error.
+1. **Suministro (`VET`):** El veterinario carga hasta **5 ítems** por consulta indicando tipo (*Inyección*, *Pastillas*, *Otro*), medicamento/insumo y cantidad/dosis. Mientras un ítem siga `PENDIENTE` en caja, puede **editarlo o eliminarlo**.
 2. **Cobro en caja (`ADMIN`):** En la ficha del paciente aparecen los medicamentos pendientes cargados por el médico. El administrativo ingresa el monto y registra el cobro.
 3. **Corrección de precios (`ADMIN`):** Si hubo un error al ingresar el importe de un medicamento ya cobrado, el administrativo puede **corregir el monto** directamente en el historial; el cambio queda asentado con el monto anterior y el nuevo en la auditoría.
-4. **Devoluciones (`ADMIN`):** Los cobros nunca se borran. Si corresponde reintegrar dinero al cliente, el botón **Devolver** cambia el estado del registro a `DEVUELTO` (con confirmación previa), bloquea futuras ediciones y deja constancia en caja y en el registro de auditoría.
+4. **Devoluciones (`ADMIN`):** Los cobros nunca se borran. Si corresponde reintegrar dinero al cliente, el botón **Devolver** cambia el estado del registro a `DEVUELTO` (con confirmación previa), bloquea futuras ediciones y deja constancia en caja y en la auditoría.
 5. **Edición de fichas:** El `ADMIN` puede corregir datos de filiación (nombre, C.I., teléfono, especie, raza) y el `VET` puede corregir evoluciones clínicas ya cargadas.
 
 ---
@@ -104,9 +116,9 @@ El circuito entre consultorio y mostrador funciona directamente desde la ficha d
 
 Los datos de la clínica se almacenan en un volumen persistente de Docker (`vet_db_data`). Para actualizar sin perder información:
 
-1. **Respaldo preventivo de la base de datos:**
+1. **Respaldo preventivo de la base de datos (local, excluido de Git):**
    ```bash
-   docker compose exec db mariadb-dump -u root -p veterinaria > respaldo_clinica.sql
+   docker compose exec db sh -c 'mariadb-dump -u root -p"$MARIADB_ROOT_PASSWORD" veterinaria' > respaldo_clinica.sql
    ```
 2. **Actualización y reconstrucción:**
    ```bash
@@ -119,6 +131,6 @@ Los datos de la clínica se almacenan en un volumen persistente de Docker (`vet_
 
 ---
 
-## Licencia
+## 📄 Licencia
 
-Este proyecto está distribuido bajo la licencia **GNU AGPLv3**. Cualquier clínica puede descargarlo, instalarlo y usarlo de forma totalmente gratuita. Si alguien modifica el código para ofrecerlo como servicio a terceros, está obligado a mantener esas mejoras libres y abiertas bajo la misma licencia.
+Este proyecto se distribuye bajo la licencia **GNU AGPLv3**.

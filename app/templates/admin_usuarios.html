@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <title>Panel de Administración de Roles</title>
     <style>
-        body { font-family: system-ui, sans-serif; max-width: 1020px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
+        body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
         .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.8rem 1.2rem; border-radius: 8px; margin-bottom: 1.5rem; }
-        .topbar a { color: #fff; margin-right: 1rem; text-decoration: none; font-size: 0.9rem; }
+        .topbar a { color: #fff; margin-right: 1rem; text-decoration: none; font-size: 0.9rem; font-weight: 600; }
         .topbar button { background: #dc2626; padding: 0.4rem 0.8rem; border: none; color: #fff; border-radius: 4px; cursor: pointer; }
         .guide { background: #eef6ff; border-left: 4px solid #1b4965; padding: 0.9rem 1.1rem; border-radius: 6px; margin-bottom: 1.5rem; font-size: 0.92rem; }
         .guide strong { color: #1b4965; }
@@ -15,12 +15,12 @@
         .field { display: flex; flex-direction: column; }
         .field label { font-weight: 600; font-size: 0.88rem; margin-bottom: 0.3rem; }
         .help { color: #555; font-size: 0.78rem; margin-top: 0.25rem; line-height: 1.3; }
-        input, select, button { padding: 0.55rem; border-radius: 4px; border: 1px solid #ccc; }
+        input, select, button { padding: 0.5rem; border-radius: 4px; border: 1px solid #ccc; }
         button { background: #1b4965; color: #fff; border: none; cursor: pointer; }
         button:hover { opacity: 0.92; }
         .btn-warn { background: #d97706; }
         table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-        th, td { padding: 0.7rem; border-bottom: 1px solid #ddd; text-align: left; vertical-align: middle; }
+        th, td { padding: 0.65rem; border-bottom: 1px solid #ddd; text-align: left; vertical-align: middle; }
         th { background: #e9ecef; }
         .msg { background: #d1fae5; color: #065f46; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; border: 1px solid #a7f3d0; }
         .err { background: #fee2e2; color: #991b1b; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; border: 1px solid #fecaca; }
@@ -30,9 +30,9 @@
     <div class="topbar">
         <div><strong>{{ user.nombre_completo }}</strong> (Administrador de Sistema)</div>
         <div style="display: flex; align-items: center;">
+            <a href="/admin/auditoria">Ver Auditoría</a>
             <a href="/cambiar-password">Cambiar mi contraseña</a>
             <form method="post" action="/logout" style="margin: 0;">
-                <a href="/admin/auditoria" style="color: #fff; text-decoration: none; margin-right: 1rem; font-weight: 600;">Ver Auditoría</a>
                 <button type="submit">Cerrar sesión</button>
             </form>
         </div>
@@ -43,8 +43,7 @@
     <div class="guide">
         <strong>Paso a paso para configurar tu clínica:</strong>
         1) Crea una cuenta individual para cada recepcionista (rol <strong>Administrativo</strong>) y para cada médico (rol <strong>Veterinario</strong>).
-        2) Entrega a cada persona su usuario y contraseña inicial.
-        3) Si alguien olvida su contraseña, usa el botón naranja <strong>Resetear clave</strong> de la tabla para generarle una clave temporal nueva.
+        2) Puedes corregir el nombre, cambiar el rol o usar el botón naranja <strong>Resetear clave</strong>; todos los cambios quedan registrados en la auditoría.
     </div>
 
     {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
@@ -87,12 +86,12 @@
 
     <div class="card">
         <h3>2. Usuarios Registrados</h3>
-        <p class="help" style="margin-top: 0;">Desde aquí puedes cambiar el rol de un empleado o restablecer su contraseña si la olvidó.</p>
+        <p class="help" style="margin-top: 0;">Desde aquí puedes editar el nombre, cambiar el rol o restablecer la contraseña de cualquier usuario.</p>
         <table>
             <thead>
                 <tr>
                     <th>Usuario</th>
-                    <th>Nombre</th>
+                    <th>Nombre (Editable)</th>
                     <th>Rol Actual</th>
                     <th>Cambiar Rol</th>
                     <th>Recuperar Acceso</th>
@@ -102,7 +101,12 @@
                 {% for u in usuarios %}
                 <tr>
                     <td><strong>{{ u.username }}</strong></td>
-                    <td>{{ u.nombre_completo }}</td>
+                    <td>
+                        <form method="post" action="/admin/usuarios/{{ u.id }}/nombre" style="display: flex; gap: 0.4rem; align-items: center;">
+                            <input type="text" name="nombre_completo" value="{{ u.nombre_completo }}" minlength="2" maxlength="120" required style="min-width: 170px;">
+                            <button type="submit">Guardar</button>
+                        </form>
+                    </td>
                     <td>
                         {% if u.rol == 'SUPERADMIN' %}Superadmin
                         {% elif u.rol == 'ADMIN' %}Administrativo
@@ -112,7 +116,7 @@
                         {% if u.rol == 'SUPERADMIN' %}
                             <small class="help">Rol protegido</small>
                         {% else %}
-                            <form method="post" action="/admin/usuarios/{{ u.id }}/rol" style="display: flex; gap: 0.5rem;">
+                            <form method="post" action="/admin/usuarios/{{ u.id }}/rol" style="display: flex; gap: 0.4rem;">
                                 <select name="rol">
                                     <option value="ADMIN" {% if u.rol == 'ADMIN' %}selected{% endif %}>Administrativo</option>
                                     <option value="VET" {% if u.rol == 'VET' %}selected{% endif %}>Veterinario</option>

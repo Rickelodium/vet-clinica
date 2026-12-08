@@ -33,6 +33,7 @@
         .solo-impresion { display: none; }
         details.editar-datos { margin-top: 0.8rem; padding-top: 0.6rem; border-top: 1px solid #dee2e6; }
         details.editar-datos summary { cursor: pointer; font-weight: 600; color: #1b4965; font-size: 0.9rem; }
+        .fila-med { display: grid; grid-template-columns: 1fr 2fr 1fr auto; gap: 0.7rem; align-items: end; margin-bottom: 0.7rem; }
 
         @media print {
             body { margin: 0; padding: 0; max-width: 100%; font-size: 12pt; }
@@ -73,8 +74,8 @@
         {% if user.rol == 'VET' %}
             <strong>Paso a paso (Ficha Clínica):</strong>
             1) Revisa o actualiza la <strong>Alerta médica</strong>.
-            2) Registra inyecciones o pastillas en <strong>Suministrar Medicamento</strong> (puedes editarlos o eliminarlos mientras sigan pendientes en caja).
-            3) Completa la <strong>Nueva Evolución Clínica</strong>; si necesitas corregir algo, usa <strong>Editar evolución</strong> en cualquier registro.
+            2) Completa la <strong>Nueva Evolución Clínica</strong> (incluyendo alimento/ración si corresponde).
+            3) Si aplicaste inyecciones o entregaste pastillas, carga hasta <strong>5 medicamentos</strong> en <strong>Suministrar Medicamento</strong> para enviarlos a caja.
         {% else %}
             <strong>Paso a paso (Gestión de Pagos y Mostrador):</strong>
             Verifica el estado del plan y revisa si el veterinario cargó <strong>Medicamentos a Abonar en Caja</strong>. Si cometiste un error, puedes corregir los datos, ajustar el monto o registrar una <strong>Devolución</strong>.
@@ -173,27 +174,77 @@
 
     {% if user.rol == 'VET' %}
         <div class="card no-imprimir">
-            <h2>Suministrar Medicamento (Enviar a Caja)</h2>
-            <form method="post" action="/paciente/{{ paciente.id }}/medicamento">
-                <div style="display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 0.9rem;" class="campo">
+            <h2>Nueva Evolución Clínica</h2>
+            <form method="post" action="/paciente/{{ paciente.id }}/historia">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.9rem;" class="campo">
                     <div class="field">
-                        <label for="tipo_med">Tipo *</label>
-                        <select id="tipo_med" name="tipo" required>
-                            <option value="Inyección">Inyección</option>
-                            <option value="Pastillas">Pastillas</option>
-                            <option value="Otro">Otro</option>
-                        </select>
+                        <label for="fecha_consulta">Fecha de consulta *</label>
+                        <input id="fecha_consulta" type="date" name="fecha_consulta" value="{{ hoy }}" required>
+                        <small class="help">Por defecto la fecha de hoy.</small>
                     </div>
                     <div class="field">
-                        <label for="medicamento">Medicamento / Insumo *</label>
-                        <input id="medicamento" type="text" name="medicamento" placeholder="Ej: Vacuna Antirrábica, Amoxicilina..." required>
+                        <label for="peso_kg">Peso en kg (opcional)</label>
+                        <input id="peso_kg" type="number" step="0.01" name="peso_kg" placeholder="Ej: 12.5">
+                        <small class="help">Usa punto para decimales.</small>
                     </div>
                     <div class="field">
-                        <label for="cantidad">Cantidad / Dosis *</label>
-                        <input id="cantidad" type="text" name="cantidad" placeholder="Ej: 1 dosis, 10 pastillas" required>
+                        <label for="motivo">Motivo de consulta *</label>
+                        <input id="motivo" type="text" name="motivo" placeholder="Ej: Control anual, decaimiento, vacuna..." required>
+                        <small class="help">Resumen breve de por qué vino el paciente.</small>
                     </div>
                 </div>
-                <button type="submit">Registrar suministro</button>
+
+                <div class="campo field">
+                    <label for="alimento_racion">Alimento / Ración (opcional)</label>
+                    <input id="alimento_racion" type="text" name="alimento_racion" maxlength="255" placeholder="Ej: Royal Canin Renal, ración seca 2 veces al día, dieta blanda...">
+                    <small class="help">Tipo de alimento habitual o dieta indicada para el paciente.</small>
+                </div>
+
+                <div class="campo field">
+                    <label for="diagnostico">Diagnóstico *</label>
+                    <textarea id="diagnostico" name="diagnostico" rows="2" placeholder="Ej: Otitis externa leve en oído izquierdo..." required></textarea>
+                    <small class="help">Hallazgos del examen físico o diagnóstico presuntivo/confirmado.</small>
+                </div>
+
+                <div class="campo field">
+                    <label for="tratamiento">Tratamiento / Medicación *</label>
+                    <textarea id="tratamiento" name="tratamiento" rows="2" placeholder="Ej: Gotas óticas cada 12 hs por 7 días. Control en una semana." required></textarea>
+                    <small class="help">Dosis, frecuencia, indicaciones para el dueño y próxima revisión.</small>
+                </div>
+
+                <button type="submit">Agregar a la Historia</button>
+            </form>
+        </div>
+
+        <div class="card no-imprimir">
+            <h2>Suministrar Medicamento (Enviar a Caja)</h2>
+            <form method="post" action="/paciente/{{ paciente.id }}/medicamento">
+                <div id="contenedor-medicamentos">
+                    <div class="fila-med">
+                        <div class="field">
+                            <label>Tipo *</label>
+                            <select name="tipo" required>
+                                <option value="Inyección">Inyección</option>
+                                <option value="Pastillas">Pastillas</option>
+                                <option value="Otro">Otro</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label>Medicamento / Insumo *</label>
+                            <input type="text" name="medicamento" placeholder="Ej: Vacuna Antirrábica, Amoxicilina..." required>
+                        </div>
+                        <div class="field">
+                            <label>Cantidad / Dosis *</label>
+                            <input type="text" name="cantidad" placeholder="Ej: 1 dosis, 10 pastillas" required>
+                        </div>
+                        <div></div>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 0.7rem; align-items: center; flex-wrap: wrap; margin-top: 0.5rem;">
+                    <button type="button" id="btn-agregar-med" class="btn-secundario" onclick="agregarFilaMedicamento()">+ Agregar otro medicamento (máx. 5)</button>
+                    <button type="submit">Registrar suministros</button>
+                </div>
             </form>
 
             {% if suministros %}
@@ -247,43 +298,6 @@
             {% endif %}
         </div>
 
-        <div class="card no-imprimir">
-            <h2>Nueva Evolución Clínica</h2>
-            <form method="post" action="/paciente/{{ paciente.id }}/historia">
-                <div style="display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.9rem;" class="campo">
-                    <div class="field">
-                        <label for="fecha_consulta">Fecha de consulta *</label>
-                        <input id="fecha_consulta" type="date" name="fecha_consulta" value="{{ hoy }}" required>
-                        <small class="help">Por defecto la fecha de hoy.</small>
-                    </div>
-                    <div class="field">
-                        <label for="peso_kg">Peso en kg (opcional)</label>
-                        <input id="peso_kg" type="number" step="0.01" name="peso_kg" placeholder="Ej: 12.5">
-                        <small class="help">Usa punto para decimales.</small>
-                    </div>
-                    <div class="field">
-                        <label for="motivo">Motivo de consulta *</label>
-                        <input id="motivo" type="text" name="motivo" placeholder="Ej: Control anual, decaimiento, vacuna..." required>
-                        <small class="help">Resumen breve de por qué vino el paciente.</small>
-                    </div>
-                </div>
-
-                <div class="campo field">
-                    <label for="diagnostico">Diagnóstico *</label>
-                    <textarea id="diagnostico" name="diagnostico" rows="2" placeholder="Ej: Otitis externa leve en oído izquierdo..." required></textarea>
-                    <small class="help">Hallazgos del examen físico o diagnóstico presuntivo/confirmado.</small>
-                </div>
-
-                <div class="campo field">
-                    <label for="tratamiento">Tratamiento / Medicación *</label>
-                    <textarea id="tratamiento" name="tratamiento" rows="2" placeholder="Ej: Gotas óticas cada 12 hs por 7 días. Control en una semana." required></textarea>
-                    <small class="help">Dosis, frecuencia, indicaciones para el dueño y próxima revisión.</small>
-                </div>
-
-                <button type="submit">Agregar a la Historia</button>
-            </form>
-        </div>
-
         <div class="filtros">
             <h2>
                 {% if ver_todo == 1 %}
@@ -307,6 +321,9 @@
             {% if h.peso_kg %} | <span>Peso: {{ h.peso_kg }} kg</span>{% endif %}
             | <small>Atendió: {{ h.veterinario_nombre }}</small>
             <p><strong>Motivo:</strong> {{ h.motivo }}</p>
+            {% if h.alimento_racion %}
+                <p><strong>Alimento / Ración:</strong> {{ h.alimento_racion }}</p>
+            {% endif %}
             <p><strong>Diagnóstico:</strong> {{ h.diagnostico }}</p>
             <p><strong>Tratamiento:</strong> {{ h.tratamiento }}</p>
 
@@ -327,6 +344,10 @@
                             <label>Motivo *</label>
                             <input type="text" name="motivo" value="{{ h.motivo }}" required>
                         </div>
+                    </div>
+                    <div class="campo field">
+                        <label>Alimento / Ración (opcional)</label>
+                        <input type="text" name="alimento_racion" maxlength="255" value="{{ h.alimento_racion if h.alimento_racion is not none else '' }}">
                     </div>
                     <div class="campo field">
                         <label>Diagnóstico *</label>
@@ -351,6 +372,47 @@
             <strong>Ley N° 18.471</strong> y su normativa reglamentaria sobre tenencia responsable de animales.<br>
             <small>Fecha de emisión: {{ hoy }}</small>
         </div>
+
+        <script>
+            function agregarFilaMedicamento() {
+                const contenedor = document.getElementById("contenedor-medicamentos");
+                const filas = contenedor.querySelectorAll(".fila-med");
+                if (filas.length >= 5) return;
+
+                const fila = document.createElement("div");
+                fila.className = "fila-med";
+                fila.innerHTML = `
+                    <div class="field">
+                        <select name="tipo" required>
+                            <option value="Inyección">Inyección</option>
+                            <option value="Pastillas">Pastillas</option>
+                            <option value="Otro">Otro</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <input type="text" name="medicamento" placeholder="Ej: Vacuna Antirrábica, Amoxicilina..." required>
+                    </div>
+                    <div class="field">
+                        <input type="text" name="cantidad" placeholder="Ej: 1 dosis, 10 pastillas" required>
+                    </div>
+                    <button type="button" class="btn-peligro" onclick="quitarFilaMedicamento(this)">Quitar</button>
+                `;
+                contenedor.appendChild(fila);
+                actualizarBotonAgregar();
+            }
+
+            function quitarFilaMedicamento(btn) {
+                btn.closest(".fila-med").remove();
+                actualizarBotonAgregar();
+            }
+
+            function actualizarBotonAgregar() {
+                const filas = document.querySelectorAll("#contenedor-medicamentos .fila-med").length;
+                const btn = document.getElementById("btn-agregar-med");
+                btn.disabled = filas >= 5;
+                btn.style.opacity = filas >= 5 ? "0.5" : "1";
+            }
+        </script>
     {% else %}
         <div class="card">
             <h2>Medicamentos a Abonar en Caja</h2>
