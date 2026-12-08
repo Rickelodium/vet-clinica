@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 .vscode/
+# Respaldos locales de base de datos
+*.sql
+!db/init.sql
