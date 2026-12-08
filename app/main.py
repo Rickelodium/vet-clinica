@@ -991,6 +991,46 @@ def editar_nombre_usuario(
     return RedirectResponse(url="/admin/usuarios?msg=Nombre+actualizado+correctamente", status_code=303)
 
 
+@app.post("/admin/usuarios/{usuario_id}/username")
+def editar_username_usuario(
+    request: Request,
+    usuario_id: int,
+    username: str = Form(..., min_length=3, max_length=50),
+):
+    user = usuario_actual(request)
+    if not user or user["rol"] != "SUPERADMIN":
+        raise HTTPException(status_code=403, detail="Acceso denegado.")
+
+    nuevo_username = username.strip()
+    if " " in nuevo_username:
+        return RedirectResponse(url="/admin/usuarios?error=El+usuario+no+puede+tener+espacios", status_code=303)
+
+    conn = obtener_conexion()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT username FROM usuarios WHERE id = %s", (usuario_id,))
+            objetivo = cursor.fetchone()
+            if not objetivo:
+                return RedirectResponse(url="/admin/usuarios?error=Usuario+no+encontrado", status_code=303)
+
+            cursor.execute("UPDATE usuarios SET username = %s WHERE id = %s", (nuevo_username, usuario_id))
+            registrar_auditoria(
+                cursor, request, user, "EDITAR_USERNAME",
+                f"Cambió nombre de usuario de '{objetivo['username']}' a '{nuevo_username}'",
+            )
+        conn.commit()
+    except pymysql.err.IntegrityError:
+        return RedirectResponse(url="/admin/usuarios?error=Ese+nombre+de+usuario+ya+existe", status_code=303)
+    finally:
+        conn.close()
+
+    if user["id"] == usuario_id:
+        user["username"] = nuevo_username
+        request.session["user"] = user
+
+    return RedirectResponse(url="/admin/usuarios?msg=Nombre+de+usuario+actualizado", status_code=303)
+
+
 @app.post("/admin/usuarios/{usuario_id}/rol")
 def cambiar_rol_usuario(request: Request, usuario_id: int, rol: str = Form(...)):
     user = usuario_actual(request)

@@ -4,10 +4,16 @@
     <meta charset="UTF-8">
     <title>Panel de Administración de Roles</title>
     <style>
-        body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
+        body { font-family: system-ui, sans-serif; max-width: 1180px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
         .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.8rem 1.2rem; border-radius: 8px; margin-bottom: 1.5rem; }
-        .topbar a { color: #fff; margin-right: 1rem; text-decoration: none; font-size: 0.9rem; font-weight: 600; }
-        .topbar button { background: #dc2626; padding: 0.4rem 0.8rem; border: none; color: #fff; border-radius: 4px; cursor: pointer; }
+        .topbar-actions { display: flex; align-items: center; gap: 0.7rem; }
+        .btn-topbar-sec { background: #33658a; color: #fff; padding: 0.42rem 0.85rem; border-radius: 4px; text-decoration: none; font-size: 0.88rem; font-weight: 600; }
+        .btn-topbar-sec:hover { opacity: 0.9; }
+        .topbar button { background: #dc2626; padding: 0.45rem 0.85rem; border: none; color: #fff; border-radius: 4px; cursor: pointer; font-size: 0.88rem; font-weight: 600; }
+        .header-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
+        .header-row h1 { margin: 0; color: #1b4965; }
+        .btn-auditoria { background: #2d6a4f; color: #fff; padding: 0.65rem 1.2rem; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 0.95rem; display: inline-block; }
+        .btn-auditoria:hover { opacity: 0.92; }
         .guide { background: #eef6ff; border-left: 4px solid #1b4965; padding: 0.9rem 1.1rem; border-radius: 6px; margin-bottom: 1.5rem; font-size: 0.92rem; }
         .guide strong { color: #1b4965; }
         .card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
@@ -29,21 +35,23 @@
 <body>
     <div class="topbar">
         <div><strong>{{ user.nombre_completo }}</strong> (Administrador de Sistema)</div>
-        <div style="display: flex; align-items: center;">
-            <a href="/admin/auditoria">Ver Auditoría</a>
-            <a href="/cambiar-password">Cambiar mi contraseña</a>
+        <div class="topbar-actions">
+            <a href="/cambiar-password" class="btn-topbar-sec">Cambiar mi contraseña</a>
             <form method="post" action="/logout" style="margin: 0;">
                 <button type="submit">Cerrar sesión</button>
             </form>
         </div>
     </div>
 
-    <h1>Gestión de Usuarios y Roles</h1>
+    <div class="header-row">
+        <h1>Gestión de Usuarios y Roles</h1>
+        <a href="/admin/auditoria" class="btn-auditoria">Ver Registro de Auditoría</a>
+    </div>
 
     <div class="guide">
         <strong>Paso a paso para configurar tu clínica:</strong>
         1) Crea una cuenta individual para cada recepcionista (rol <strong>Administrativo</strong>) y para cada médico (rol <strong>Veterinario</strong>).
-        2) Puedes corregir el nombre, cambiar el rol o usar el botón naranja <strong>Resetear clave</strong>; todos los cambios quedan registrados en la auditoría.
+        2) Puedes corregir el nombre de usuario, el nombre completo, cambiar el rol o usar el botón naranja <strong>Resetear clave</strong>; todos los cambios quedan registrados en la auditoría.
     </div>
 
     {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
@@ -86,11 +94,11 @@
 
     <div class="card">
         <h3>2. Usuarios Registrados</h3>
-        <p class="help" style="margin-top: 0;">Desde aquí puedes editar el nombre, cambiar el rol o restablecer la contraseña de cualquier usuario.</p>
+        <p class="help" style="margin-top: 0;">Desde aquí puedes editar el usuario, el nombre completo, cambiar el rol o restablecer la contraseña.</p>
         <table>
             <thead>
                 <tr>
-                    <th>Usuario</th>
+                    <th>Usuario (Editable)</th>
                     <th>Nombre (Editable)</th>
                     <th>Rol Actual</th>
                     <th>Cambiar Rol</th>
@@ -100,10 +108,15 @@
             <tbody>
                 {% for u in usuarios %}
                 <tr>
-                    <td><strong>{{ u.username }}</strong></td>
+                    <td>
+                        <form method="post" action="/admin/usuarios/{{ u.id }}/username" style="display: flex; gap: 0.4rem; align-items: center;">
+                            <input type="text" name="username" value="{{ u.username }}" minlength="3" maxlength="50" required style="width: 115px;">
+                            <button type="submit">Guardar</button>
+                        </form>
+                    </td>
                     <td>
                         <form method="post" action="/admin/usuarios/{{ u.id }}/nombre" style="display: flex; gap: 0.4rem; align-items: center;">
-                            <input type="text" name="nombre_completo" value="{{ u.nombre_completo }}" minlength="2" maxlength="120" required style="min-width: 170px;">
+                            <input type="text" name="nombre_completo" value="{{ u.nombre_completo }}" minlength="2" maxlength="120" required style="min-width: 165px;">
                             <button type="submit">Guardar</button>
                         </form>
                     </td>
