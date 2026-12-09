@@ -124,7 +124,6 @@
             <details class="editar-datos">
                 <summary>Editar datos del paciente / propietario</summary>
                 <form method="post" action="/paciente/{{ paciente.id }}/editar" style="margin-top: 0.9rem;">
-                    <input type="hidden" name="propietario_id" value="{{ paciente.propietario_id }}">
                     <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem;" class="campo">
                         <div class="field">
                             <label for="edit_dueno">Nombre del propietario *</label>

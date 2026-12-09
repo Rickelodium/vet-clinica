@@ -1,10 +1,11 @@
 import os
 import asyncio
 import secrets
+import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime
+from pathlib import Path
 from typing import Optional, List
-from urllib.parse import quote_plus
 import bcrypt
 import pymysql
 from fastapi import FastAPI, Request, Form, HTTPException
@@ -15,26 +16,84 @@ from starlette.middleware.sessions import SessionMiddleware
 
 PRECIO_SOCIO = 780
 PRECIO_PAGO_UNICO = 2000
-BACKUP_DIR = "/app/backups"
-os.makedirs(BACKUP_DIR, exist_ok=True)
+
+BASE_DIR = Path(__file__).resolve().parent          # .../app
+PROJECT_DIR = BASE_DIR.parent                        # raíz del proyecto
+BACKUP_DIR = os.environ.get("BACKUP_DIR", "/app/backups")
+SCHEMA_FILE = PROJECT_DIR / "db" / "schema.sql"
 
 
-def obtener_conexion():
+def _password_db() -> bytes:
+    """Devuelve la contraseña de la BD como bytes UTF-8.
+
+    pymysql codifica las contraseñas `str` con latin-1, mientras que MariaDB
+    las guarda interpretadas según el charset de la conexión (utf8mb4). Con
+    una contraseña no-ASCII (por ejemplo 'ñ') ambos hashes difieren y el
+    servidor responde 1045 "Access denied for user ...". Pasando los bytes
+    UTF-8 explícitamente el hash coincide con el almacenado.
+    """
+    password = os.getenv("DB_PASSWORD", "")
+    if isinstance(password, str):
+        return password.encode("utf-8")
+    return password
+
+
+def obtener_conexion(timeout: int = 10):
     return pymysql.connect(
         host=os.getenv("DB_HOST", "db"),
         user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
+        password=_password_db(),
         database=os.getenv("DB_NAME"),
         charset="utf8mb4",
+        connect_timeout=timeout,
         cursorclass=pymysql.cursors.DictCursor,
     )
 
 
+def obtener_conexion_con_reintentos(intentos: int = 15, espera: float = 2.0):
+    """Conecta reintentando con espera creciente.
+
+    Necesario porque `depends_on: condition: service_healthy` no es respetado
+    por podman-compose (lo traduce a --requires, que solo ordena el arranque),
+    por lo que la app puede iniciar antes de que MariaDB acepte conexiones.
+    """
+    ultimo_error: Optional[Exception] = None
+    for intento in range(1, intentos + 1):
+        try:
+            return obtener_conexion()
+        except pymysql.err.OperationalError as exc:
+            ultimo_error = exc
+            codigo = exc.args[0] if exc.args else None
+            if codigo == 1045:
+                # Desfase de credenciales: reintentar no va a ayudar.
+                raise RuntimeError(
+                    "Acceso denegado (1045) a la base de datos para el usuario "
+                    f"'{os.getenv('DB_USER', '?')}'. La contraseña del archivo .env "
+                    "no coincide con la guardada en el volumen existente.\n"
+                    "Solución: ejecuta  scripts/resync-credenciales.sh  para "
+                    "re-sincronizarla, o verifica que DB_PASSWORD en .env sea la "
+                    "misma que se usó al crear el volumen por primera vez."
+                ) from exc
+            print(f"[bd] intento {intento}/{intentos} fallido: {exc}", flush=True)
+            time.sleep(min(espera * intento, 10))
+    raise RuntimeError(
+        f"No se pudo conectar con la base de datos tras {intentos} intentos: {ultimo_error}"
+    )
+
+
 def obtener_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "desconocida"
+    """IP real del cliente.
+
+    `X-Forwarded-For` sólo se toma en cuenta si la conexión viene de un proxy
+    local. Sin esa validación cualquier cliente podría falsificar la IP
+    registrada en la auditoría.
+    """
+    peer = request.client.host if request.client else ""
+    if peer in ("127.0.0.1", "::1", "localhost"):
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return peer or "desconocida"
 
 
 def obtener_equipo(request: Request) -> str:
@@ -91,20 +150,64 @@ def verificar_password(password: str, hashed: str) -> bool:
     return bcrypt.checkpw(password.encode("utf-8"), hashed.encode("utf-8"))
 
 
+def _ejecutar_script_sql(cursor, ruta: Path) -> int:
+    """Ejecuta un .sql dividiéndolo por ';' (los scripts del proyecto son
+    sentencias simples, sin procedimientos almacenados)."""
+    if not ruta.is_file():
+        return 0
+    texto = ruta.read_text(encoding="utf-8")
+    # Se descartan las líneas de comentario antes de dividir: si no, el
+    # primer bloque "-- comentario\nCREATE TABLE ..." quedaría con el
+    # comentario pegado a la sentencia y MySQL lo rechazaría.
+    lineas = [
+        linea.split("--", 1)[0] if linea.lstrip().startswith("--") else linea
+        for linea in texto.splitlines()
+    ]
+    ejecutadas = 0
+    for bloque in "\n".join(lineas).split(";"):
+        sentencia = bloque.strip()
+        if not sentencia:
+            continue
+        cursor.execute(sentencia)
+        ejecutadas += 1
+    return ejecutadas
+
+
+def _columna_existe(cursor, tabla: str, columna: str) -> bool:
+    cursor.execute(
+        """SELECT COUNT(*) AS n FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s""",
+        (tabla, columna),
+    )
+    fila = cursor.fetchone()
+    return bool(fila and fila["n"])
+
+
 def inicializar_usuarios_por_defecto():
-    conn = obtener_conexion()
+    conn = obtener_conexion_con_reintentos()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("ALTER TABLE usuarios MODIFY COLUMN rol VARCHAR(20) NOT NULL")
-            try:
-                cursor.execute("ALTER TABLE usuarios ADD COLUMN debe_cambiar_password TINYINT(1) NOT NULL DEFAULT 0")
-            except Exception:
-                pass
+            # El esquema base se (re)crea en cada arranque: la app no depende
+            # de que el script de inicialización del volumen se haya aplicado.
+            _ejecutar_script_sql(cursor, SCHEMA_FILE)
 
-            try:
-                cursor.execute("ALTER TABLE historias_clinicas ADD COLUMN alimento_racion VARCHAR(255) NULL")
-            except Exception:
-                pass
+            cursor.execute(
+                "SELECT DATA_TYPE FROM information_schema.COLUMNS "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'usuarios' AND COLUMN_NAME = 'rol'"
+            )
+            tipo_rol = cursor.fetchone()
+            if tipo_rol and tipo_rol["DATA_TYPE"] == "enum":
+                cursor.execute("ALTER TABLE usuarios MODIFY COLUMN rol VARCHAR(20) NOT NULL")
+
+            if not _columna_existe(cursor, "usuarios", "debe_cambiar_password"):
+                cursor.execute(
+                    "ALTER TABLE usuarios ADD COLUMN debe_cambiar_password TINYINT(1) NOT NULL DEFAULT 0"
+                )
+
+            if not _columna_existe(cursor, "historias_clinicas", "alimento_racion"):
+                cursor.execute(
+                    "ALTER TABLE historias_clinicas ADD COLUMN alimento_racion VARCHAR(255) NULL"
+                )
 
             cursor.execute("SELECT id FROM usuarios WHERE rol = 'SUPERADMIN' LIMIT 1")
             if not cursor.fetchone():
@@ -152,10 +255,8 @@ def inicializar_usuarios_por_defecto():
                     INDEX idx_accion (accion)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""
             )
-            try:
+            if not _columna_existe(cursor, "auditoria_logs", "equipo"):
                 cursor.execute("ALTER TABLE auditoria_logs ADD COLUMN equipo VARCHAR(120) NULL")
-            except Exception:
-                pass
 
             cursor.execute(
                 """CREATE TABLE IF NOT EXISTS config_respaldos (
@@ -204,72 +305,105 @@ def generar_sql_respaldo() -> str:
     return "\n".join(lineas)
 
 
+def _directorio_respaldo_utilizable() -> bool:
+    """Comprueba (y prepara) el directorio de respaldos."""
+    try:
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        prueba = os.path.join(BACKUP_DIR, ".prueba_escritura")
+        with open(prueba, "w", encoding="utf-8") as f:
+            f.write("ok")
+        os.remove(prueba)
+        return True
+    except Exception as exc:
+        print(f"[respaldos] AVISO: {BACKUP_DIR} no es escribible ({exc}). "
+              "Los respaldos automáticos no se podrán guardar.", flush=True)
+        return False
+
+
+def _ejecutar_respaldo_programado() -> None:
+    """Lógica del respaldo programado (bloqueante: se ejecuta en un hilo)."""
+    ahora = datetime.now()
+    hora_actual = ahora.strftime("%H:%M")
+    conn = obtener_conexion()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT * FROM config_respaldos WHERE id = 1")
+            cfg = cursor.fetchone()
+            if not cfg or not cfg["activo"] or cfg["hora_programada"] != hora_actual:
+                return
+            if cfg["ultimo_respaldo"] and cfg["ultimo_respaldo"].strftime("%Y-%m-%d %H:%M") == ahora.strftime("%Y-%m-%d %H:%M"):
+                return
+
+            freq = cfg["frecuencia"]
+            f_prog = cfg["fecha_programada"]
+            debe_ejecutar = (
+                freq == "DIARIO"
+                or (freq == "FECHA_UNICA" and f_prog == ahora.date())
+                or (freq == "SEMANAL" and f_prog and f_prog.weekday() == ahora.weekday())
+                or (freq == "MENSUAL" and f_prog and f_prog.day == ahora.day)
+            )
+            if not debe_ejecutar:
+                return
+
+            nombre_archivo = f"respaldo_auto_{ahora.strftime('%Y%m%d_%H%M%S')}.sql"
+            ruta = os.path.join(BACKUP_DIR, nombre_archivo)
+            with open(ruta, "w", encoding="utf-8") as f:
+                f.write(generar_sql_respaldo())
+
+            nuevo_activo = 0 if freq == "FECHA_UNICA" else 1
+            cursor.execute(
+                "UPDATE config_respaldos SET ultimo_respaldo = NOW(), activo = %s WHERE id = 1",
+                (nuevo_activo,),
+            )
+            cursor.execute(
+                "INSERT INTO auditoria_logs (usuario, rol, accion, detalle, ip_origen, equipo) VALUES (%s, %s, %s, %s, %s, %s)",
+                ("Sistema Automático", "SUPERADMIN", "RESPALDO_AUTO", f"Generó respaldo programado: {nombre_archivo}", "localhost", "Servidor"),
+            )
+        conn.commit()
+        print(f"[respaldos] respaldo generado: {nombre_archivo}", flush=True)
+    finally:
+        conn.close()
+
+
 async def tarea_respaldos_programados():
     while True:
         await asyncio.sleep(60)
         try:
-            ahora = datetime.now()
-            hora_actual = ahora.strftime("%H:%M")
-            conn = obtener_conexion()
-            try:
-                with conn.cursor() as cursor:
-                    cursor.execute("SELECT * FROM config_respaldos WHERE id = 1")
-                    cfg = cursor.fetchone()
-                    if not cfg or not cfg["activo"] or cfg["hora_programada"] != hora_actual:
-                        continue
-                    if cfg["ultimo_respaldo"] and cfg["ultimo_respaldo"].strftime("%Y-%m-%d %H:%M") == ahora.strftime("%Y-%m-%d %H:%M"):
-                        continue
-
-                    freq = cfg["frecuencia"]
-                    f_prog = cfg["fecha_programada"]
-                    debe_ejecutar = (
-                        freq == "DIARIO"
-                        or (freq == "FECHA_UNICA" and f_prog == ahora.date())
-                        or (freq == "SEMANAL" and f_prog and f_prog.weekday() == ahora.weekday())
-                        or (freq == "MENSUAL" and f_prog and f_prog.day == ahora.day)
-                    )
-                    if not debe_ejecutar:
-                        continue
-
-                    nombre_archivo = f"respaldo_auto_{ahora.strftime('%Y%m%d_%H%M%S')}.sql"
-                    ruta = os.path.join(BACKUP_DIR, nombre_archivo)
-                    with open(ruta, "w", encoding="utf-8") as f:
-                        f.write(generar_sql_respaldo())
-
-                    nuevo_activo = 0 if freq == "FECHA_UNICA" else 1
-                    cursor.execute(
-                        "UPDATE config_respaldos SET ultimo_respaldo = NOW(), activo = %s WHERE id = 1",
-                        (nuevo_activo,),
-                    )
-                    cursor.execute(
-                        "INSERT INTO auditoria_logs (usuario, rol, accion, detalle, ip_origen, equipo) VALUES (%s, %s, %s, %s, %s, %s)",
-                        ("Sistema Automático", "SUPERADMIN", "RESPALDO_AUTO", f"Generó respaldo programado: {nombre_archivo}", "localhost", "Servidor"),
-                    )
-                conn.commit()
-            finally:
-                conn.close()
-        except Exception:
-            pass
+            await asyncio.to_thread(_ejecutar_respaldo_programado)
+        except Exception as exc:
+            # Antes los errores se silenciaban con `pass` y los respaldos
+            # automáticos fallaban sin dejar rastro alguno.
+            print(f"[respaldos] error en el ciclo de respaldo: {exc}", flush=True)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     inicializar_usuarios_por_defecto()
+    _directorio_respaldo_utilizable()
     tarea = asyncio.create_task(tarea_respaldos_programados())
     yield
     tarea.cancel()
 
 
+# Sin SECRET_KEY las sesiones quedarían firmadas con una clave pública
+# conocida, por lo que es preferible no arrancar antes de avisarlo.
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+if not SECRET_KEY or SECRET_KEY == "clave-temporal-cambiar-en-env":
+    raise RuntimeError(
+        "Falta SECRET_KEY en el archivo .env. Genera una con:\n"
+        "  python3 -c \"import secrets; print(secrets.token_hex(32))\""
+    )
+
 app = FastAPI(title="Sistema Veterinario", lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("SECRET_KEY", "clave-temporal-cambiar-en-env"),
+    secret_key=SECRET_KEY,
     session_cookie="vet_session",
     same_site="lax",
     https_only=False,
 )
-templates = Jinja2Templates(directory="app/templates")
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 
 @app.middleware("http")
@@ -326,6 +460,18 @@ def procesar_login(request: Request, username: str = Form(...), password: str = 
                 conn.commit()
             else:
                 user_dict = None
+                # Los intentos fallidos también quedan registrados.
+                registrar_auditoria(
+                    cursor, request,
+                    {
+                        "nombre_completo": username.strip() or "(desconocido)",
+                        "username": username.strip() or "(desconocido)",
+                        "rol": "DESCONOCIDO",
+                    },
+                    "LOGIN_FALLIDO",
+                    "Intento de inicio de sesión con usuario o contraseña incorrectos.",
+                )
+                conn.commit()
     finally:
         conn.close()
 
@@ -495,7 +641,6 @@ def crear_paciente(
 def editar_paciente(
     request: Request,
     paciente_id: int,
-    propietario_id: int = Form(...),
     dueno_nombre: str = Form(..., min_length=2, max_length=120),
     dueno_cedula: str = Form(..., min_length=6, max_length=20),
     dueno_telefono: str = Form(..., min_length=4, max_length=30),
@@ -512,6 +657,14 @@ def editar_paciente(
     conn = obtener_conexion()
     try:
         with conn.cursor() as cursor:
+            # El propietario se deduce del paciente: aceptar el id del
+            # formulario permitiría modificar los datos de otro dueño.
+            cursor.execute("SELECT propietario_id FROM pacientes WHERE id = %s", (paciente_id,))
+            vinculo = cursor.fetchone()
+            if not vinculo:
+                raise HTTPException(status_code=404, detail="Paciente no encontrado")
+            propietario_id = vinculo["propietario_id"]
+
             cursor.execute(
                 "UPDATE propietarios SET nombre_completo = %s, cedula = %s, telefono = %s WHERE id = %s",
                 (dueno_nombre.strip(), dueno_cedula.strip(), dueno_telefono.strip(), propietario_id),
@@ -840,8 +993,8 @@ def cobrar_medicamento(
             cursor.execute(
                 """UPDATE suministros_medicamentos
                    SET estado = 'COBRADO', monto = %s, fecha_cobro = NOW(), cobrado_por = %s
-                   WHERE id = %s AND estado = 'PENDIENTE'""",
-                (monto, user["nombre_completo"], suministro_id),
+                   WHERE id = %s AND paciente_id = %s AND estado = 'PENDIENTE'""",
+                (monto, user["nombre_completo"], suministro_id, paciente_id),
             )
             registrar_auditoria(
                 cursor, request, user, "COBRO_MED",
@@ -869,13 +1022,16 @@ def editar_cobro_medicamento(
     conn = obtener_conexion()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT monto FROM suministros_medicamentos WHERE id = %s AND estado = 'COBRADO'", (suministro_id,))
+            cursor.execute(
+                "SELECT monto FROM suministros_medicamentos WHERE id = %s AND paciente_id = %s AND estado = 'COBRADO'",
+                (suministro_id, paciente_id),
+            )
             previo = cursor.fetchone()
             cursor.execute(
                 """UPDATE suministros_medicamentos
                    SET monto = %s, fecha_cobro = NOW(), cobrado_por = %s
-                   WHERE id = %s AND estado = 'COBRADO'""",
-                (monto, user["nombre_completo"], suministro_id),
+                   WHERE id = %s AND paciente_id = %s AND estado = 'COBRADO'""",
+                (monto, user["nombre_completo"], suministro_id, paciente_id),
             )
             anterior_txt = f"${previo['monto']:.2f}" if previo and previo["monto"] is not None else "N/A"
             registrar_auditoria(
@@ -903,14 +1059,18 @@ def devolver_cobro_medicamento(
     conn = obtener_conexion()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT monto, medicamento FROM suministros_medicamentos WHERE id = %s AND estado = 'COBRADO'", (suministro_id,))
+            cursor.execute(
+                "SELECT monto, medicamento FROM suministros_medicamentos "
+                "WHERE id = %s AND paciente_id = %s AND estado = 'COBRADO'",
+                (suministro_id, paciente_id),
+            )
             item = cursor.fetchone()
             if item:
                 cursor.execute(
                     """UPDATE suministros_medicamentos
                        SET estado = 'DEVUELTO', fecha_cobro = NOW(), cobrado_por = %s
-                       WHERE id = %s AND estado = 'COBRADO'""",
-                    (user["nombre_completo"], suministro_id),
+                       WHERE id = %s AND paciente_id = %s AND estado = 'COBRADO'""",
+                    (user["nombre_completo"], suministro_id, paciente_id),
                 )
                 registrar_auditoria(
                     cursor, request, user, "DEVOLUCION_MED",
@@ -978,9 +1138,19 @@ def panel_admin_usuarios(request: Request, msg: str = "", error: str = ""):
     finally:
         conn.close()
 
+    # La clave temporal se consume al mostrarse: no queda guardada.
+    clave_temporal = request.session.pop("clave_temporal", None)
+
     return templates.TemplateResponse(
         "admin_usuarios.html",
-        {"request": request, "user": user, "usuarios": usuarios, "msg": msg, "error": error},
+        {
+            "request": request,
+            "user": user,
+            "usuarios": usuarios,
+            "msg": msg,
+            "error": error,
+            "clave_temporal": clave_temporal,
+        },
     )
 
 
@@ -1176,8 +1346,10 @@ def resetear_password_usuario(request: Request, usuario_id: int):
     finally:
         conn.close()
 
-    mensaje = f"Clave de {objetivo['username']} reseteada. Nueva clave temporal: {clave_temporal} (deberá cambiarla al ingresar)."
-    return RedirectResponse(url=f"/admin/usuarios?msg={quote_plus(mensaje)}", status_code=303)
+    # La clave temporal viaja en la sesión (se muestra una sola vez) y no en la
+    # URL: en la URL quedaría en el historial del navegador y en los logs.
+    request.session["clave_temporal"] = {"usuario": objetivo["username"], "clave": clave_temporal}
+    return RedirectResponse(url="/admin/usuarios", status_code=303)
 
 
 @app.get("/admin/respaldos", response_class=HTMLResponse)

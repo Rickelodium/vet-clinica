@@ -5,18 +5,32 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.3.5-1b4965?style=flat-square" alt="Versión 1.3.5">
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.3.6-1b4965?style=flat-square" alt="Versión 1.3.6">
   <img src="https://img.shields.io/badge/FastAPI-0.100%2B-005571?style=flat-square&logo=fastapi" alt="FastAPI">
   <img src="https://img.shields.io/badge/MariaDB-11-003545?style=flat-square&logo=mariadb" alt="MariaDB">
   <img src="https://img.shields.io/badge/Docker-Containerized-2496ED?style=flat-square&logo=docker" alt="Docker">
-  <img src="https://img.shields.io/badge/Nginx-Reverse%20Proxy-009639?style=flat-square&logo=nginx" alt="Nginx">
   <img src="https://img.shields.io/badge/Licencia-GNU%20AGPLv3-blue.svg?style=flat-square" alt="Licencia AGPLv3">
 </p>
 ---
 
 ## 🎯 ¿Qué es VetsLAN?
 
-VetsLAN es una aplicación web dockerizada diseñada para operar en la **red local (LAN)** de una clínica veterinaria mediante un proxy inverso con **Nginx** (puerto 80). Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin depender de internet ni pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
+VetsLAN es una aplicación web dockerizada diseñada para operar en la **red local (LAN)** de una clínica veterininaria. Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin depender de internet ni pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
+
+El servidor web (FastAPI + Uvicorn) se publica directamente en el puerto **8080** del servidor: no hace falta un proxy inverso adicional.
+
+---
+
+## ✨ Novedades de la versión v1.3.6 (Correcciones de despliegue)
+
+* **Arranque sin errores de conexión:** la contraseña de la base de datos se transmite en **UTF-8**. Antes se codificaba en latin-1 y cualquier contraseña con acento (por ejemplo `ñ`)provocaba un `Access denied (1045)` que impedía levantar la aplicación.
+* **Reintentos de conexión:** la aplicación espera a que MariaDB esté disponible antes de fallar (en `podman-compose` la espera por *healthcheck* no se respeta).
+* **Esquema autosuficiente:** el esquema SQL viaja dentro de la imagen y se aplica en cada arranque, así la app ya no depende de que el script de inicialización del volumen se haya ejecutado.
+* **Sin proxy inverso:** se eliminó Nginx (era un punto de fallo adicional) y la aplicación se publica directamente en `http://<IP-del-servidor>:8080`.
+* **Respaldos que sí se guardan:** la carpeta `backups/` quedó con permisos correctos y los errores ya no se ocultan: si falla un respaldo automático, queda registrado en el log.
+* **Auditoría más completa:** los intentos de inicio de sesión fallidos también quedan registrados, y la dirección IP registrada ya no puede ser falsificada por un cliente.
+* **Claves temporales fuera de la URL:** la clave temporal de un reset ahora se muestra una sola vez en pantalla, sin quedar en el historial del navegador ni en los registros del servidor.
+
 ---
 
 ## ✨ Novedades de la versión v1.3.5 (Respaldos de Base de Datos y Calendario)
@@ -60,11 +74,11 @@ El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones seguras, cabec
 
 ### Gestión de Usuarios
 * **Cuentas individuales:** El `SUPERADMIN` crea cuentas personales para cada recepcionista (`ADMIN`) y médico (`VET`), asegurando que cada acción quede firmada por la persona real.
-* **Edición y recuperación:** Permite corregir nombres completos, reasignar roles y generar claves temporales aleatorias (`vet-xxxxxx`) que obligan al usuario a definir una nueva contraseña al iniciar sesión.
+* **Edición y recuperación:** Permite corregir nombres completos, reasignar roles y generar claves temporales aleatorias (`vet-xxxxxx`) que obligan al usuario a definir una nueva contraseña al iniciar sesión. La clave se muestra **una sola vez** en pantalla.
 
 ### Registro de Auditoría (`/admin/auditoria`)
 * **Acceso exclusivo:** Bloqueado con error `403` para cualquier rol distinto a `SUPERADMIN`.
-* **Trazabilidad completa:** Registra automáticamente cada inicio de sesión (`LOGIN`), alta y edición de pacientes, renovaciones de plan, evoluciones clínicas, suministros, ediciones, cobros, correcciones de montos, devoluciones y cambios de usuarios.
+* **Trazabilidad completa:** Registra automáticamente cada inicio de sesión (`LOGIN`), los intentos fallidos (`LOGIN_FALLIDO`), alta y edición de pacientes, renovaciones de plan, evoluciones clínicas, suministros, ediciones, cobros, correcciones de montos, devoluciones y cambios de usuarios.
 * **Datos registrados:** Fecha y hora exacta, usuario, rol, tipo de acción, detalle completo, **identificador de Equipo / PC** y dirección IP de origen.
 * **Búsqueda y filtros:** Permite filtrar los movimientos por tipo de acción, usuario, detalle, equipo o IP.
 
@@ -84,7 +98,7 @@ El circuito entre consultorio y mostrador funciona directamente desde la ficha d
 
 ## 🚀 Requisitos Previos
 
-* Computadora o servidor local con **Docker** y **Docker Compose** instalados.
+* Computadora o servidor local con **Docker** (Docker Compose v2) o **Podman** (`podman-compose`) instalados.
 
 ---
 
@@ -92,7 +106,7 @@ El circuito entre consultorio y mostrador funciona directamente desde la ficha d
 
 1. **Clona el repositorio:**
    ```bash
-   git clone [https://github.com/Rickelodium/vet-clinica.git](https://github.com/Rickelodium/vet-clinica.git)
+   git clone https://github.com/Rickelodium/vet-clinica.git
    cd vet-clinica
    ```
 
@@ -102,21 +116,38 @@ El circuito entre consultorio y mostrador funciona directamente desde la ficha d
    DB_HOST=db
    DB_NAME=veterinaria
    DB_USER=vet_user
-   DB_PASSWORD=tu_contraseña_segura
-   DB_ROOT_PASSWORD=otra_contraseña_segura_para_root
-   SECRET_KEY=una-clave-larga-y-secreta-para-las-sesiones
-   ```
+   DB_PASSWORD=cambia_esta_contrasena
+   DB_ROOT_PASSWORD=cambia_esta_contrasena_root
+   SECRET_KEY=cambia_esta_clave_larga_y_secreta
 
-3. **Levanta el sistema con Docker:**
-   ```bash
-   docker compose up --build -d
+   # Tu usuario del sistema (id -u / id -g). Necesario para que la aplicación
+   # pueda escribir en la carpeta ./backups.
+   APP_UID=1000
+   APP_GID=1000
+
+   TZ=America/Montevideo
    ```
+   > La contraseña admite acentos y caracteres especiales: la aplicación la
+   > transmite en UTF-8. Lo que **no** puede hacer es cambiarse en un volumen
+   > ya creado (ver *Solución de problemas*).
+
+3. **Levanta el sistema:**
+   ```bash
+   # Con Docker
+   docker compose up --build -d
+
+   # Con Podman
+   podman-compose up --build -d
+   ```
+   > En Podman el archivo `docker-compose.yml` incluye `userns_mode: keep-id`,
+   > necesario para que el usuario sin privilegios de la aplicación pueda
+   > escribir en `./backups`. Si usás Docker real, podés borrar esa línea.
 
 ---
 
 ## 💡 Primer Ingreso
 
-1. Abre el navegador en **`http://localhost/login`** (o desde otra PC de la clínica usando `http://<IP-del-servidor>/login`).
+1. Abre el navegador en **`http://localhost:8080/login`** (o desde otra PC de la clínica usando `http://<IP-del-servidor>:8080/login`).
 2. Inicia sesión con la cuenta inicial de `SUPERADMIN`:
    * **Usuario:** `admin`
    * **Contraseña:** `admin`
@@ -126,7 +157,7 @@ El circuito entre consultorio y mostrador funciona directamente desde la ficha d
 
 ## 🔄 Mantenimiento y Actualizaciones Seguras
 
-Los datos de la clínica se almacenan en un volumen persistente de Docker (`vet_db_data`). Para actualizar sin perder información:
+Los datos de la clínica se almacenan en un volumen persistente (`vet_db_data`). Para actualizar sin perder información:
 
 1. **Respaldo preventivo de la base de datos (local, excluido de Git):**
    ```bash
@@ -140,6 +171,38 @@ Los datos de la clínica se almacenan en un volumen persistente de Docker (`vet_
 
 > [!CAUTION]
 > **ADVERTENCIA CRÍTICA:** Nunca ejecutes `docker compose down -v`. La bandera `-v` elimina el volumen de MariaDB y borrará permanentemente todos los registros de la clínica.
+
+---
+
+## 🩺 Solución de problemas
+
+### `Access denied for user 'vet_user'@'...' (using password: YES)`
+
+Las variables `MARIADB_USER` y `MARIADB_PASSWORD` **sólo se aplican cuando el volumen se crea por primera vez**. Si el volumen ya existía y cambiaste la contraseña en el `.env`, MariaDB sigue guardando la anterior y la aplicación no puede entrar.
+
+Solución (re-sincroniza la contraseña con el valor actual del `.env`):
+```bash
+scripts/resync-credenciales.sh
+```
+
+### `rootlessport cannot expose privileged port 80`
+
+En Podman rootless no se pueden publicar puertos menores a 1024. Por eso el sistema entra por el **puerto 8080**. Para usar el 80 hay que habilitarlo en el sistema:
+```bash
+echo "net.ipv4.ip_unprivileged_port_start=80" | sudo tee /etc/sysctl.d/99-unprivileged-ports.conf
+sudo sysctl --system
+```
+
+### Los respaldos automáticos no aparecen en `backups/`
+
+Revisá el log de la aplicación: `docker compose logs web | grep respaldos`. Si el directorio no es escribible, el aviso lo indica. Verificá que `APP_UID`/`APP_GID` del `.env` coincidan con tu usuario (`id -u` / `id -g`).
+
+### La aplicación reinicia en bucle
+
+```bash
+docker compose logs web --tail 50
+```
+Casi siempre es una diferencia entre la contraseña del `.env` y la guardada en el volumen (ver el primer caso de esta sección).
 
 ---
 

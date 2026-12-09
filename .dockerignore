@@ -1,0 +1,11 @@
+# Contexto de build: se evita enviar al daemon archivos que no hacen falta
+# (y que podrían contener datos sensibles como el .env o los respaldos).
+.git
+.gitignore
+.env
+backups/
+**/__pycache__/
+**/*.pyc
+*.sql.bak
+README.md
+LICENSE
