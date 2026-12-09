@@ -15,11 +15,18 @@
         input, select, button { padding: 0.55rem; border-radius: 4px; border: 1px solid #475569; font-size: 0.92rem; }
         button, .btn { background: #0284c7; color: #fff; border: none; cursor: pointer; font-weight: 600; text-decoration: none; display: inline-block; padding: 0.6rem 1.1rem; border-radius: 5px; }
         .btn-verde { background: #15803d; }
+        .btn-restaurar { background: #b45309; }
+        .btn-peligro { background: #dc2626; }
+        .aviso-restaurar { background: rgba(180, 83, 9, 0.22); border: 1px solid #f59e0b; border-left: 4px solid #f59e0b; color: #fde68a; border-radius: 6px; padding: 0.8rem 1rem; margin-bottom: 1rem; font-size: 0.9rem; line-height: 1.45; }
+        .check-confirm { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.9rem; font-size: 0.9rem; color: #fde68a; cursor: pointer; }
+        .check-confirm input[type="checkbox"] { width: auto; transform: scale(1.2); }
+        details.restaurar-srv { display: inline-block; margin-left: 0.4rem; }
+        details.restaurar-srv summary { cursor: pointer; display: inline-block; background: #b45309; color: #fff; padding: 0.35rem 0.7rem; border-radius: 5px; font-size: 0.85rem; font-weight: 600; list-style: none; }
         .msg, .err { padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; }
         table { width: 100%; border-collapse: collapse; margin-top: 0.8rem; }
         th, td { padding: 0.65rem; border-bottom: 1px solid #334155; text-align: left; }
     </style>
-    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
 </head>
 <body>
     <div class="topbar">
@@ -47,7 +54,42 @@
     </div>
 
     <div class="card">
-        <h3>2. Programar Respaldo Automático (Calendario)</h3>
+        <h3>2. Recuperar / Subir Base de Datos (.sql)</h3>
+        <div class="aviso-restaurar">
+            <strong>Atención:</strong> Al restaurar un archivo <code>.sql</code>, los datos actuales serán reemplazados por los del respaldo seleccionado.<br>
+            Por seguridad, el sistema guardará <strong>automáticamente una copia preventiva</strong> del estado actual en el servidor (<code>respaldo_pre_restauracion_*.sql</code>) antes de ejecutar la restauración, y actualizará el esquema si el respaldo era de una versión anterior.
+        </div>
+        <form
+            method="post"
+            action="/admin/respaldos/restaurar"
+            enctype="multipart/form-data"
+            onsubmit="return confirm('¿Confirmas que deseas restaurar la base de datos con este archivo .sql? Se creará primero una copia preventiva automática.');"
+        >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="grid">
+                <div class="field">
+                    <label for="archivo_sql">Archivo de respaldo (.sql, máx. 50 MB) *</label>
+                    <input id="archivo_sql" type="file" name="archivo_sql" accept=".sql" required>
+                    <small class="help">Selecciona un respaldo <code>.sql</code> descargado previamente desde VetsLAN.</small>
+                </div>
+                <div class="field">
+                    <label for="password_confirm">Contraseña actual de SUPERADMIN *</label>
+                    <input id="password_confirm" type="password" name="password_confirm" placeholder="Confirma tu contraseña" autocomplete="current-password" required>
+                    <small class="help">Verificación de seguridad obligatoria para evitar restauraciones accidentales.</small>
+                </div>
+            </div>
+            <label class="check-confirm" for="confirmar_reemplazo">
+                <input id="confirmar_reemplazo" type="checkbox" name="confirmar_reemplazo" value="1" required>
+                <span>Confirmo que deseo restaurar la base de datos y reemplazar los datos actuales.</span>
+            </label>
+            <div style="margin-top: 1rem;">
+                <button type="submit" class="btn-restaurar">⬆ Subir y Restaurar Base de Datos (.sql)</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3>3. Programar Respaldo Automático (Calendario)</h3>
         <p class="help">El sistema generará y guardará el respaldo automáticamente en la carpeta <code>backups/</code> del servidor en la fecha y hora elegidas.</p>
         <form method="post" action="/admin/respaldos/programar">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -91,14 +133,14 @@
     </div>
 
     <div class="card">
-        <h3>3. Respaldos Automáticos Guardados en el Servidor</h3>
+        <h3>4. Respaldos Guardados en el Servidor (Automáticos y Preventivos)</h3>
         <table>
             <thead>
                 <tr>
                     <th>Archivo</th>
                     <th>Tamaño</th>
                     <th>Fecha</th>
-                    <th>Acción</th>
+                    <th>Acciones</th>
                 </tr>
             </thead>
             <tbody>
@@ -107,11 +149,27 @@
                     <td><code>{{ a.nombre }}</code></td>
                     <td>{{ a.tamano }}</td>
                     <td>{{ a.fecha }}</td>
-                    <td><a href="/admin/respaldos/archivo/{{ a.nombre }}" class="btn" style="padding: 0.35rem 0.7rem; font-size: 0.85rem;">Descargar</a></td>
+                    <td>
+                        <a href="/admin/respaldos/archivo/{{ a.nombre }}" class="btn" style="padding: 0.35rem 0.7rem; font-size: 0.85rem;">⬇ Descargar</a>
+                        <details class="restaurar-srv">
+                            <summary>↺ Restaurar</summary>
+                            <form
+                                method="post"
+                                action="/admin/respaldos/restaurar-servidor/{{ a.nombre }}"
+                                style="margin-top: 0.5rem; display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;"
+                                data-confirm="¿Restaurar la base de datos desde {{ a.nombre }}? Se guardará una copia preventiva antes."
+                                onsubmit="return confirm(this.dataset.confirm);"
+                            >
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="password" name="password_confirm" placeholder="Tu clave SUPERADMIN" required style="width: 170px; padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+                                <button type="submit" class="btn-peligro" style="padding: 0.35rem 0.7rem; font-size: 0.85rem;">Confirmar</button>
+                            </form>
+                        </details>
+                    </td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="4" class="help">Todavía no hay respaldos automáticos guardados en el servidor.</td>
+                    <td colspan="4" class="help">Todavía no hay respaldos guardados en el servidor.</td>
                 </tr>
                 {% endfor %}
             </tbody>

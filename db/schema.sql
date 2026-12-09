@@ -19,8 +19,10 @@ CREATE TABLE IF NOT EXISTS propietarios (
     nombre_completo VARCHAR(120) NOT NULL,
     cedula VARCHAR(20) NOT NULL,
     telefono VARCHAR(30) NOT NULL,
-    tipo_cliente ENUM('SOCIO', 'PAGO_UNICO') NOT NULL DEFAULT 'PAGO_UNICO',
+    tipo_cliente VARCHAR(30) NOT NULL DEFAULT 'PAGO_UNICO',
     fecha_ultimo_pago DATE NOT NULL,
+    fecha_alta_socio DATE NULL,
+    sin_carencia TINYINT(1) NOT NULL DEFAULT 0,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_tipo_cliente (tipo_cliente),
     INDEX idx_propietario_cedula (cedula),
@@ -63,12 +65,35 @@ CREATE TABLE IF NOT EXISTS suministros_medicamentos (
     veterinario_nombre VARCHAR(120) NOT NULL,
     fecha_suministro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     estado VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE',
+    origen VARCHAR(20) NOT NULL DEFAULT 'CONSULTORIO',
+    precio_lista DECIMAL(10,2) NULL,
+    descuento_pct INT NOT NULL DEFAULT 0,
+    descuento_monto DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     monto DECIMAL(10,2) NULL,
     fecha_cobro DATETIME NULL,
     cobrado_por VARCHAR(120) NULL,
     FOREIGN KEY (paciente_id) REFERENCES pacientes(id) ON DELETE RESTRICT,
     INDEX idx_paciente_estado (paciente_id, estado),
     INDEX idx_paciente_estado_fecha (paciente_id, estado, fecha_suministro)
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pagos_planes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    propietario_id INT NOT NULL,
+    paciente_id INT NULL,
+    tipo_movimiento VARCHAR(30) NOT NULL,
+    tipo_cliente VARCHAR(30) NOT NULL,
+    cuotas_deuda INT NOT NULL DEFAULT 0,
+    monto_deuda DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    monto_plan DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    descuento_pct INT NOT NULL DEFAULT 0,
+    descuento_monto DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    monto_total DECIMAL(10,2) NOT NULL,
+    fecha_pago DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    cobrado_por VARCHAR(120) NOT NULL,
+    detalle VARCHAR(255) NOT NULL DEFAULT '',
+    FOREIGN KEY (propietario_id) REFERENCES propietarios(id) ON DELETE RESTRICT,
+    INDEX idx_pagos_prop_fecha (propietario_id, fecha_pago)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS auditoria_logs (
