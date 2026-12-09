@@ -29,10 +29,10 @@ VetsLAN es una aplicación web dockerizada diseñada para operar **100% en red l
 * **Socio Anual Contado (20% OFF exclusivo contado):** **$4.320/año** en vez de $5.400 (ahorro de **$1.080**, equivale a $360/mes) — cobertura de **12 meses (365 días) + 15 días de tolerancia**, **sin carencia**, **10% OFF** en medicación, alimento y juguetes, **15% OFF exclusivo en cirugías (castración, etc.)** y **⚡ prioridad de atención + 50% OFF exclusivo en urgencias**.
 * **Baja automática a los 60 días y reactivación:** Al superar **60 días sin pago de cuotas**, el socio pasa automáticamente a **Dado de Baja** (pierde el 10% OFF). Si abona la **deuda acumulada + el mes/plan en curso** (calculado automáticamente en pantalla), recupera de inmediato todos sus derechos.
 
-### 🧮 Caja sin Cuentas Manuales y Venta en Mostrador
-* **Descuento automático por rubro y cálculo en vivo:** Separación clara entre **Consultorio → Caja** (medicación, cirugías y urgencias enviadas por el veterinario) y **Venta en Mostrador** (solo **Alimento / Ración, Juguetes y Accesorios** que no realiza el veterinario). Al ingresar el precio de lista se calcula al instante el descuento correspondiente (`10%`, `15%`, `50%` o `0%`), mostrando los beneficios Premium (`15% OFF` cirugías y `⚡ prioridad + 50% OFF` urgencias) únicamente en socios anuales Premium.
-* **Historial de pagos de cuotas/planes y alertas mejoradas:** Registro completo de altas, renovaciones y reactivaciones por propietario en la ficha, guía rápida de tarifas, recordatorio para ofrecer el plan anual y filtros por estado (`Al día`, `En tolerancia hasta el 15`, `En carencia`, `En mora` y `Dados de baja`).
-* **Restauración / Upload de Base de Datos (`SUPERADMIN`):** Botón en **Respaldos BD** (`/admin/respaldos`) para subir un archivo `.sql` descargado (hasta 50 MB) o restaurar directamente cualquier respaldo guardado en el servidor, exigiendo contraseña de `SUPERADMIN` + confirmación, creando antes una **copia preventiva automática** (`respaldo_pre_restauracion_*.sql`), validando la seguridad del SQL y aplicando migraciones de esquema si el respaldo fuera de una versión anterior.
+### 🧮 Caja sin Cuentas Manuales, Venta en Mostrador y Restauración de BD
+* **Descuento automático por rubro y cálculo en vivo:** Separación clara entre **Consultorio → Caja** (medicación, cirugías y urgencias enviadas por el veterinario) y **Venta en Mostrador** (solo **Alimento / Ración, Juguetes y Accesorios** que no realiza el veterinario). Con `app/static/caja_descuentos.js`, al ingresar el precio de lista se calcula al instante el descuento correspondiente (`10%`, `15%`, `50%` o `0%`), mostrando los beneficios Premium (`15% OFF` cirugías y `⚡ prioridad + 50% OFF` urgencias) únicamente en socios anuales Premium.
+* **Historial de pagos de cuotas/planes y alertas mejoradas:** Nueva tabla `pagos_planes` con registro completo de altas, renovaciones y reactivaciones por propietario en la ficha, guía rápida de tarifas, recordatorio para ofrecer el plan anual y filtros por estado (`Al día`, `En tolerancia hasta el 15`, `En carencia`, `En mora` y `Dados de baja`).
+* **Restauración / Upload de Base de Datos (`SUPERADMIN`):** Botón en **Respaldos BD** (`/admin/respaldos`) para subir un archivo `.sql` descargado (hasta 50 MB) o restaurar directamente cualquier respaldo guardado en el servidor, exigiendo contraseña de `SUPERADMIN` + confirmación, creando antes una **copia preventiva automática** (`respaldo_pre_restauracion_*.sql`), validando la seguridad del SQL y aplicando migraciones de esquema si el respaldo fuera de una versión anterior. Se amplió `client_max_body_size` a `50m` y `proxy_read_timeout` a `180s` en Nginx para soportar archivos de respaldo grandes.
 
 ---
 
@@ -73,6 +73,22 @@ VetsLAN es una aplicación web dockerizada diseñada para operar **100% en red l
 * **v1.3.5:** Panel de Respaldos BD (`SUPERADMIN`), descarga manual `.sql`, programación por almanaque (fecha única, diario, semanal, mensual) y trazabilidad en auditoría.
 * **v1.3.4:** Modo oscuro global, impresión automática en fondo blanco/negro, portada animada en `SUPERADMIN` y estilos centralizados en `app/static/style.css`.
 * **v1.3.0 / v1.3.2:** Campo `Alimento / Ración`, suministro múltiple de hasta 5 medicamentos por consulta, edición de nombres y usernames en `SUPERADMIN`, e identificador de Equipo/PC en auditoría.
+* **v1.2.0:** Módulo de suministros de medicamentos, cobros en caja, corrección de montos, devoluciones no destructivas (`DEVUELTO`), edición multi-rol y despliegue LAN con proxy inverso Nginx.
+* **v1.1.0:** Reseteo de contraseñas desde `SUPERADMIN` y ayudas paso a paso en todos los formularios.
+* **v1.0.0:** Versión inicial con buscador de pacientes, historias clínicas (vista de 5 años + archivo histórico e impresión legal Ley N° 18.471), gestión de roles (`SUPERADMIN`, `ADMIN`, `VET`), cambio de contraseña obligatorio y licencia GNU AGPLv3.
+
+---
+
+## 💳 Resumen de Planes y Tarifas Vigentes
+
+| Plan | Tarifa | Cobertura y Tolerancia | Carencia en Consultas | Tienda y Medicación | Cirugías y Urgencias |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Consulta Particular** | **$1.600** por consulta | Pago aislado sin compromiso mensual | Sin carencia (inmediata) | Sin descuento (`0%`) | Sin descuento (`0%`) |
+| **Socio Mensual** | **$450 / mes** *(permanencia mín. 6 meses)* | 30 días + tolerancia hasta el **día 15** del mes siguiente | 30 días en altas nuevas *(eliminable con matrícula de $1.600)* | **10% OFF** desde el día 1 | Sin bonificación especial |
+| **Socio Anual Premium (Contado)** | **$4.320 / año** *(20% OFF, ahorra $1.080)* | 365 días + **15 días** de tolerancia | **Sin carencia** | **10% OFF** desde el día 1 | **15% OFF** cirugías + **⚡ prioridad y 50% OFF** urgencias |
+
+> [!NOTE]
+> **Control de bajas:** Al superar **60 días sin pago**, el socio pasa automáticamente a **Dado de Baja** y pierde sus descuentos. Al abonar la **deuda acumulada + el mes/plan en curso**, el sistema reactiva todos sus beneficios de forma inmediata.
 
 ---
 
@@ -82,37 +98,42 @@ El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones firmadas con e
 
 | Rol | Perfil | Permisos Clave | Restricciones |
 | :--- | :--- | :--- | :--- |
-| **`SUPERADMIN`** | Dueño / Sistemas | Creación de usuarios, edición de nombres/usuarios, cambio de roles, activación/desactivación de cuentas, reseteo de claves, respaldos de BD y acceso exclusivo al **Registro de Auditoría**. | No interviene en caja ni accede a fichas o historias clínicas. |
-| **`ADMIN`** | Recepción / Caja | Altas y edición de propietarios/mascotas (reutilizando propietarios por C.I.), control de planes (Socio Mensual / Pago Único), cobro de medicamentos, corrección de montos y registro de devoluciones. | **No ve** diagnósticos, alertas médicas ni historias clínicas. |
-| **`VET`** | Médico Veterinario | Historias clínicas (vista de 5 años + archivo histórico), registro de alimento/ración, edición de evoluciones, impresión legal (Ley N° 18.471), alertas médicas y suministro de hasta 5 medicamentos por consulta. | **No ve** precios, montos cobrados ni estados de cuenta. |
+| **`SUPERADMIN`** | Dueño / Sistemas | Creación de usuarios, edición de nombres/usuarios, cambio de roles, activación/desactivación de cuentas, reseteo de claves, respaldos manuales/programados, **restauración/upload de BD (`.sql`)** y acceso exclusivo al **Registro de Auditoría**. | No interviene en caja ni accede a fichas o historias clínicas. |
+| **`ADMIN`** | Recepción / Caja | Altas y edición de propietarios/mascotas (reutilizando propietarios por C.I.), gestión de planes (**Particular / Socio Mensual / Socio Anual Premium**), renovaciones, reactivaciones de bajas (60 días), historial de pagos de planes, cobro de consultorio con descuentos automáticos, **ventas en mostrador**, corrección de montos y devoluciones. | **No ve** diagnósticos, alertas médicas ni historias clínicas. |
+| **`VET`** | Médico Veterinario | Historias clínicas (vista de 5 años + archivo histórico), registro de alimento/ración, edición de evoluciones, impresión legal (Ley N° 18.471), alertas médicas y suministro de hasta 5 ítems por consulta (*Inyección*, *Pastillas*, *Cirugía*, *Urgencia*, *Otro*). | **No ve** precios, montos cobrados ni estados de cuenta. |
 
 ---
 
-## 🛡️ Panel de SUPERADMIN y Auditoría
+## 🛡️ Panel de SUPERADMIN, Respaldos y Auditoría
 
-### Gestión de Usuarios
+### Gestión de Usuarios (`/admin/usuarios`)
 * **Cuentas individuales:** El `SUPERADMIN` crea cuentas personales para cada recepcionista (`ADMIN`) y médico (`VET`), obligando a definir una clave propia en el primer ingreso.
 * **Control en tiempo real:** Permite corregir nombres completos y usernames, reasignar roles, **desactivar/reactivar cuentas** (cerrando sesiones activas al instante) y generar claves temporales aleatorias mostradas por única vez mediante sesión segura.
 
+### Respaldos y Restauración de Base de Datos (`/admin/respaldos`)
+* **Respaldos manuales y automáticos:** Descarga inmediata de volcados `.sql` consistentes (`START TRANSACTION WITH CONSISTENT SNAPSHOT`) y programación por calendario (fecha única, diario, semanal o mensual) guardados en `./backups`.
+* **Restauración segura:** Permite subir un archivo `.sql` (hasta 50 MB) o restaurar cualquier respaldo almacenado en el servidor. Requiere confirmación explícita + contraseña de `SUPERADMIN`, crea automáticamente una copia preventiva (`respaldo_pre_restauracion_*.sql`), bloquea sentencias peligrosas y ejecuta las migraciones de esquema necesarias tras restaurar.
+
 ### Registro de Auditoría (`/admin/auditoria`)
 * **Acceso exclusivo:** Bloqueado con error `403` para cualquier rol distinto a `SUPERADMIN`.
-* **Trazabilidad completa:** Registra inicios de sesión exitosos (`LOGIN`), intentos fallidos (`LOGIN_FALLIDO`), cierres de sesión (`LOGOUT`), altas/ediciones de pacientes, renovaciones, evoluciones clínicas, suministros, cobros, correcciones, devoluciones, cambios de usuarios y descargas de respaldos.
+* **Trazabilidad completa:** Registra inicios de sesión (`LOGIN`), intentos fallidos (`LOGIN_FALLIDO`), cierres de sesión (`LOGOUT`), altas/ediciones de pacientes, renovaciones (`RENOVAR_PLAN`), reactivaciones (`REACTIVAR_SOCIO`), evoluciones clínicas, suministros, cobros (`COBRO_MED`), ventas en mostrador (`VENTA_MOSTRADOR`), correcciones, devoluciones, cambios de usuarios, descargas y restauraciones de respaldos (`RESTAURAR_RESPALDO`).
 * **Datos registrados:** Fecha y hora local exacta, usuario, rol, tipo de acción, detalle completo, **identificador de Equipo / PC** y dirección IP real (`X-Real-IP`).
 
 ---
 
-## 💊 Flujo de Medicamentos, Edición y Devoluciones
+## 💊 Flujo de Consultorio, Caja Automática, Mostrador y Devoluciones
 
-1. **Suministro (`VET`):** El veterinario carga hasta **5 ítems** por consulta indicando tipo (*Inyección*, *Pastillas*, *Otro*), medicamento/insumo y cantidad/dosis. Mientras un ítem siga `PENDIENTE` en caja, puede **editarlo o eliminarlo**.
-2. **Cobro en caja (`ADMIN`):** En la ficha del paciente aparecen los medicamentos pendientes cargados por el médico. El administrativo ingresa el monto y registra el cobro.
-3. **Corrección de precios (`ADMIN`):** Si hubo un error al ingresar el importe de un medicamento ya cobrado, el administrativo puede **corregir el monto** dejando asentado el monto anterior y el nuevo en la auditoría.
-4. **Devoluciones (`ADMIN`):** Los cobros nunca se borran. El botón **Devolver** cambia el estado a `DEVUELTO` (con confirmación previa), bloquea futuras ediciones y deja constancia en auditoría.
+1. **Suministro en Consultorio (`VET`):** El veterinario carga hasta **5 ítems** por consulta indicando tipo (*Inyección*, *Pastillas*, *Cirugía*, *Urgencia*, *Otro*), detalle y cantidad/dosis. Mientras un ítem siga `PENDIENTE` en caja, puede **editarlo o eliminarlo**.
+2. **Cobro en Caja con Descuento Automático (`ADMIN`):** En la ficha del paciente aparecen los ítems pendientes enviados desde consultorio. El administrativo ingresa el **precio de lista** y el sistema calcula automáticamente el descuento según el plan vigente (`10%` en medicación para socios activos; `15%` en cirugías y `⚡ prioridad + 50%` en urgencias solo en Socio Anual Premium; `0%` en particulares o dados de baja).
+3. **Venta en Mostrador (`ADMIN`):** Para artículos que no realiza el veterinario (**Alimento / Ración**, **Juguetes** y **Accesorios**), caja dispone de un formulario dedicado que aplica automáticamente el `10% OFF` a socios activos.
+4. **Corrección de precios (`ADMIN`):** Si hubo un error al ingresar el importe de un ítem ya cobrado, el administrativo puede **corregir el precio** recalculando el descuento y dejando asentado el cambio en la auditoría.
+5. **Devoluciones (`ADMIN`):** Los cobros nunca se borran. El botón **Devolver** cambia el estado a `DEVUELTO` (con confirmación previa), bloquea futuras ediciones y deja constancia en auditoría.
 
 ---
 
 ## 🚀 Requisitos Previos
 
-* Computadora o servidor local con **Docker** y **Docker Compose** instalados.
+* Computadora o servidor local con **Docker** y **Docker Compose** (o **Podman** y **Podman Compose** en modo rootless) instalados.
 
 ---
 
