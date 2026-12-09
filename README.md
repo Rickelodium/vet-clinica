@@ -186,7 +186,7 @@ El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones firmadas con e
 
 ## 💡 Primer Ingreso
 
-1. Abre el navegador en **`http://localhost:8080/login`** (o desde otra PC de la clínica usando `http://<IP-del-servidor>:8080/login`).
+1. Abre el navegador en **`http://localhost:8081/login`** (o desde otra PC de la clínica usando `http://<IP-del-servidor>:8081/login`).
 2. **En instalaciones nuevas** (base de datos vacía), inicia sesión con la cuenta inicial de `SUPERADMIN`:
    * **Usuario:** `admin`
    * **Contraseña:** `admin`
