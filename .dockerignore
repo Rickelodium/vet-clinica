@@ -1,0 +1,11 @@
+.git/
+.gitignore
+.env
+.env.*
+backups/
+*.sql
+__pycache__/
+*.pyc
+.vscode/
+README.md
+LICENSE

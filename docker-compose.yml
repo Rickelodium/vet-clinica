@@ -4,6 +4,7 @@ services:
     container_name: vet_mariadb
     restart: unless-stopped
     environment:
+      TZ: ${TZ:-America/Montevideo}
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       MARIADB_DATABASE: ${DB_NAME}
       MARIADB_USER: ${DB_USER}
@@ -27,14 +28,15 @@ services:
       db:
         condition: service_healthy
     environment:
+      TZ: ${TZ:-America/Montevideo}
       DB_HOST: db
       DB_NAME: ${DB_NAME}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       SECRET_KEY: ${SECRET_KEY}
+      HTTPS_ONLY: ${HTTPS_ONLY:-false}
     expose:
       - "8000"
-      
 
   nginx:
     image: nginx:alpine
@@ -42,6 +44,8 @@ services:
     restart: unless-stopped
     depends_on:
       - web
+    environment:
+      TZ: ${TZ:-America/Montevideo}
     ports:
       - "80:80"
     volumes:

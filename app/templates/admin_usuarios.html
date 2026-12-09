@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <title>Panel de Administración de Roles</title>
     <style>
-        body { font-family: system-ui, sans-serif; margin: 0; padding: 1.5rem 1rem; color: #222; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.8rem 1.2rem; border-radius: 8px; margin-bottom: 1.5rem; }
+        body { font-family: system-ui, sans-serif; margin: 0; padding: 1.5rem 1rem; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 1.2rem; border-radius: 8px; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 0.8rem; }
         .topbar-actions { display: flex; align-items: center; gap: 0.7rem; }
         .btn-topbar-sec { background: #1e3a5f; color: #e2e8f0; padding: 0.42rem 0.85rem; border-radius: 4px; text-decoration: none; font-size: 0.88rem; font-weight: 600; border: 1px solid #3b82f6; }
         .btn-topbar-sec:hover { background: #254b7a; }
@@ -15,7 +15,7 @@
         .btn-auditoria { background: #15803d; color: #fff; padding: 0.65rem 1.2rem; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 0.95rem; display: inline-block; border: 1px solid #22c55e; }
         .btn-auditoria:hover { opacity: 0.92; }
         .guide { padding: 0.9rem 1.1rem; border-radius: 6px; margin-bottom: 1.5rem; font-size: 0.92rem; border-left: 4px solid #38bdf8; }
-        .card { border: 1px solid #334155; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
+        .card { border: 1px solid #334155; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; overflow-x: auto; }
         .card h3 { margin-top: 0; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; }
         .field { display: flex; flex-direction: column; }
@@ -25,6 +25,10 @@
         button { background: #0284c7; color: #fff; border: none; cursor: pointer; font-weight: 600; }
         button:hover { opacity: 0.92; }
         .btn-warn { background: #d97706; }
+        .btn-peligro { background: #dc2626; }
+        .btn-ok { background: #15803d; }
+        .badge { display: inline-block; padding: 0.2rem 0.55rem; border-radius: 10px; font-size: 0.78rem; font-weight: 600; }
+        .badge-activo { background: #d1fae5; color: #065f46; }
         table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
         th, td { padding: 0.65rem; border-bottom: 1px solid #334155; text-align: left; vertical-align: middle; }
         .msg, .err { padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; }
@@ -53,6 +57,7 @@
             <div class="topbar-actions">
                 <a href="/cambiar-password" class="btn-topbar-sec">Cambiar mi contraseña</a>
                 <form method="post" action="/logout" style="margin: 0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <button type="submit">Cerrar sesión</button>
                 </form>
             </div>
@@ -69,7 +74,7 @@
         <div class="guide">
             <strong>Paso a paso para configurar tu clínica:</strong>
             1) Crea una cuenta individual para cada recepcionista (rol <strong>Administrativo</strong>) y para cada médico (rol <strong>Veterinario</strong>).
-            2) Puedes corregir el nombre de usuario, el nombre completo, cambiar el rol o usar el botón naranja <strong>Resetear clave</strong>; todos los cambios quedan registrados en la auditoría.
+            2) Puedes corregir el nombre de usuario, el nombre completo, cambiar el rol, activar/desactivar cuentas o usar el botón naranja <strong>Resetear clave</strong>; todos los cambios se aplican en tiempo real y quedan en la auditoría.
         </div>
 
         {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
@@ -78,23 +83,24 @@
         <div class="card">
             <h3>1. Crear Nuevo Usuario</h3>
             <form method="post" action="/admin/usuarios/nuevo">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <div class="grid">
                     <div class="field">
                         <label for="username">Nombre de usuario</label>
-                        <input id="username" type="text" name="username" placeholder="Ej: jperez" minlength="3" required>
-                        <small class="help">Sin espacios ni tildes. Es el nombre que usará para iniciar sesión.</small>
+                        <input id="username" type="text" name="username" placeholder="Ej: jperez" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" required>
+                        <small class="help">Solo letras, números, punto, guion o guion bajo (sin espacios ni tildes).</small>
                     </div>
 
                     <div class="field">
                         <label for="nombre_completo">Nombre y apellido</label>
-                        <input id="nombre_completo" type="text" name="nombre_completo" placeholder="Ej: Dra. María Gómez" minlength="2" required>
+                        <input id="nombre_completo" type="text" name="nombre_completo" placeholder="Ej: Dra. María Gómez" minlength="2" maxlength="120" required>
                         <small class="help">Aparecerá como firma automática en las historias clínicas o en la barra superior.</small>
                     </div>
 
                     <div class="field">
                         <label for="password">Contraseña inicial</label>
-                        <input id="password" type="password" name="password" placeholder="Mínimo 4 caracteres" minlength="4" required>
-                        <small class="help">Clave temporal para su primer ingreso (ej: vet2026).</small>
+                        <input id="password" type="password" name="password" placeholder="Mínimo 6 caracteres" minlength="6" maxlength="128" required>
+                        <small class="help">Clave temporal para su primer ingreso (deberá cambiarla al entrar).</small>
                     </div>
 
                     <div class="field">
@@ -112,15 +118,15 @@
 
         <div class="card">
             <h3>2. Usuarios Registrados</h3>
-            <p class="help" style="margin-top: 0;">Desde aquí puedes editar el usuario, el nombre completo, cambiar el rol o restablecer la contraseña.</p>
+            <p class="help" style="margin-top: 0;">Desde aquí puedes editar el usuario, el nombre completo, cambiar el rol, activar/desactivar cuentas o restablecer contraseñas.</p>
             <table>
                 <thead>
                     <tr>
                         <th>Usuario (Editable)</th>
                         <th>Nombre (Editable)</th>
-                        <th>Rol Actual</th>
+                        <th>Rol / Estado</th>
                         <th>Cambiar Rol</th>
-                        <th>Recuperar Acceso</th>
+                        <th>Acceso y Seguridad</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -128,12 +134,14 @@
                     <tr>
                         <td>
                             <form method="post" action="/admin/usuarios/{{ u.id }}/username" style="display: flex; gap: 0.4rem; align-items: center;">
-                                <input type="text" name="username" value="{{ u.username }}" minlength="3" maxlength="50" required style="width: 115px;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="text" name="username" value="{{ u.username }}" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" required style="width: 115px;">
                                 <button type="submit">Guardar</button>
                             </form>
                         </td>
                         <td>
                             <form method="post" action="/admin/usuarios/{{ u.id }}/nombre" style="display: flex; gap: 0.4rem; align-items: center;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                 <input type="text" name="nombre_completo" value="{{ u.nombre_completo }}" minlength="2" maxlength="120" required style="min-width: 165px;">
                                 <button type="submit">Guardar</button>
                             </form>
@@ -142,12 +150,19 @@
                             {% if u.rol == 'SUPERADMIN' %}Superadmin
                             {% elif u.rol == 'ADMIN' %}Administrativo
                             {% else %}Veterinario{% endif %}
+                            <br>
+                            {% if u.activo %}
+                                <span class="badge badge-activo">Activo</span>
+                            {% else %}
+                                <span class="badge inactivo">Desactivado</span>
+                            {% endif %}
                         </td>
                         <td>
                             {% if u.rol == 'SUPERADMIN' %}
                                 <small class="help">Rol protegido</small>
                             {% else %}
                                 <form method="post" action="/admin/usuarios/{{ u.id }}/rol" style="display: flex; gap: 0.4rem;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <select name="rol">
                                         <option value="ADMIN" {% if u.rol == 'ADMIN' %}selected{% endif %}>Administrativo</option>
                                         <option value="VET" {% if u.rol == 'VET' %}selected{% endif %}>Veterinario</option>
@@ -160,9 +175,18 @@
                             {% if u.rol == 'SUPERADMIN' %}
                                 <small class="help">Usar "Cambiar mi contraseña"</small>
                             {% else %}
-                                <form method="post" action="/admin/usuarios/{{ u.id }}/reset-password" onsubmit="return confirm('¿Generar una nueva contraseña temporal para {{ u.username }}?');">
-                                    <button type="submit" class="btn-warn">Resetear clave</button>
-                                </form>
+                                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                                    <form method="post" action="/admin/usuarios/{{ u.id }}/reset-password" data-confirm="¿Generar una nueva contraseña temporal para {{ u.username }}?" onsubmit="return confirm(this.dataset.confirm);">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="btn-warn">Resetear clave</button>
+                                    </form>
+                                    <form method="post" action="/admin/usuarios/{{ u.id }}/estado" data-confirm="¿Seguro que deseas {{ 'desactivar' if u.activo else 'activar' }} la cuenta de {{ u.username }}?" onsubmit="return confirm(this.dataset.confirm);">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="{{ 'btn-peligro' if u.activo else 'btn-ok' }}">
+                                            {{ 'Desactivar' if u.activo else 'Activar' }}
+                                        </button>
+                                    </form>
+                                </div>
                             {% endif %}
                         </td>
                     </tr>

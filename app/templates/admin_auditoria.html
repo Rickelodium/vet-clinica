@@ -4,22 +4,22 @@
     <meta charset="UTF-8">
     <title>Registro de Auditoría</title>
     <style>
-        body { font-family: system-ui, sans-serif; max-width: 1200px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
-        h1 { color: #1b4965; margin-bottom: 0.5rem; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; background: #1b4965; color: #fff; padding: 0.75rem 1.2rem; border-radius: 8px; margin-bottom: 1.2rem; }
+        body { font-family: system-ui, sans-serif; max-width: 1200px; margin: 1.5rem auto; padding: 0 1rem; }
+        h1 { margin-bottom: 0.5rem; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.2rem; border-radius: 8px; margin-bottom: 1.2rem; }
         .topbar a { color: #fff; text-decoration: none; margin-right: 1rem; font-weight: 600; }
-        .topbar button { background: #dc2626; color: #fff; border: none; padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.85rem; }
-        .card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
+        .topbar button { background: #dc2626; color: #fff; border: none; padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+        .card { border: 1px solid #334155; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
         .filtros { display: flex; gap: 0.7rem; flex-wrap: wrap; align-items: center; }
-        input, select, button { padding: 0.5rem; font-size: 0.9rem; border-radius: 4px; border: 1px solid #ccc; }
-        button { background: #1b4965; color: #fff; border: none; cursor: pointer; padding: 0.55rem 1rem; }
-        table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.86rem; }
-        th, td { padding: 0.6rem; border-bottom: 1px solid #dee2e6; text-align: left; vertical-align: top; }
-        th { background: #e9ecef; color: #1b4965; }
+        input, select, button { padding: 0.5rem; font-size: 0.9rem; border-radius: 4px; border: 1px solid #475569; }
+        button { background: #0284c7; color: #fff; border: none; cursor: pointer; padding: 0.55rem 1rem; font-weight: 600; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+        th, td { padding: 0.6rem; border-bottom: 1px solid #334155; text-align: left; vertical-align: top; }
         .badge { display: inline-block; padding: 0.2rem 0.5rem; border-radius: 10px; font-size: 0.76rem; font-weight: 600; background: #dbeafe; color: #1e40af; }
         .rol-admin { background: #d1fae5; color: #065f46; }
         .rol-vet { background: #fef3c7; color: #92400e; }
         .rol-super { background: #fee2e2; color: #991b1b; }
+        .rol-anon { background: #e2e8f0; color: #334155; }
     </style>
     <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -31,13 +31,14 @@
         <div style="display: flex; align-items: center;">
             <a href="/admin/usuarios">← Volver a Usuarios</a>
             <form method="post" action="/logout" style="margin: 0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit">Cerrar sesión</button>
             </form>
         </div>
     </div>
 
     <h1>Registro de Auditoría</h1>
-    <p style="color: #555; margin-top: 0;">Historial de solo lectura con los últimos 250 movimientos del sistema.</p>
+    <p class="help" style="margin-top: 0;">Historial de solo lectura con los últimos 250 movimientos del sistema.</p>
 
     <div class="card">
         <form method="get" action="/admin/auditoria" class="filtros">
@@ -71,7 +72,7 @@
                 <td style="white-space: nowrap;">{{ log.fecha.strftime('%Y-%m-%d %H:%M:%S') }}</td>
                 <td>{{ log.usuario }}</td>
                 <td>
-                    <span class="badge {% if log.rol == 'ADMIN' %}rol-admin{% elif log.rol == 'VET' %}rol-vet{% else %}rol-super{% endif %}">
+                    <span class="badge {% if log.rol == 'ADMIN' %}rol-admin{% elif log.rol == 'VET' %}rol-vet{% elif log.rol == 'ANONIMO' %}rol-anon{% else %}rol-super{% endif %}">
                         {{ log.rol }}
                     </span>
                 </td>
@@ -82,7 +83,7 @@
             </tr>
             {% else %}
             <tr>
-                <td colspan="7" style="text-align: center; color: #666;">No hay registros de auditoría para este filtro.</td>
+                <td colspan="7" style="text-align: center;" class="help">No hay registros de auditoría para este filtro.</td>
             </tr>
             {% endfor %}
         </tbody>

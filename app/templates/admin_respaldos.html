@@ -15,7 +15,7 @@
         input, select, button { padding: 0.55rem; border-radius: 4px; border: 1px solid #475569; font-size: 0.92rem; }
         button, .btn { background: #0284c7; color: #fff; border: none; cursor: pointer; font-weight: 600; text-decoration: none; display: inline-block; padding: 0.6rem 1.1rem; border-radius: 5px; }
         .btn-verde { background: #15803d; }
-        .msg { padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; }
+        .msg, .err { padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; }
         table { width: 100%; border-collapse: collapse; margin-top: 0.8rem; }
         th, td { padding: 0.65rem; border-bottom: 1px solid #334155; text-align: left; }
     </style>
@@ -27,6 +27,7 @@
         <div style="display: flex; align-items: center;">
             <a href="/admin/usuarios">← Volver a Usuarios</a>
             <form method="post" action="/logout" style="margin: 0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit">Cerrar sesión</button>
             </form>
         </div>
@@ -34,17 +35,22 @@
 
     <h1>Respaldos de Base de Datos</h1>
     {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+    {% if error %}<div class="err">{{ error }}</div>{% endif %}
 
     <div class="card">
         <h3>1. Respaldo Manual Inmediato</h3>
-        <p class="help">Descarga una copia completa de toda la base de datos en formato <code>.sql</code> ahora mismo.</p>
-        <a href="/admin/respaldos/descargar-ahora" class="btn btn-verde">⬇ Descargar Base de Datos (.sql)</a>
+        <p class="help">Descarga una copia completa y consistente de toda la base de datos en formato <code>.sql</code> ahora mismo.</p>
+        <form method="post" action="/admin/respaldos/descargar-ahora" style="margin: 0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn-verde">⬇ Descargar Base de Datos (.sql)</button>
+        </form>
     </div>
 
     <div class="card">
         <h3>2. Programar Respaldo Automático (Calendario)</h3>
         <p class="help">El sistema generará y guardará el respaldo automáticamente en la carpeta <code>backups/</code> del servidor en la fecha y hora elegidas.</p>
         <form method="post" action="/admin/respaldos/programar">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="grid">
                 <div class="field">
                     <label for="activo">Estado</label>
