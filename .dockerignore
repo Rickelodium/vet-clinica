@@ -1,11 +1,19 @@
+# Contexto de build: se evita enviar al daemon archivos que no hacen falta
+# (y que podrian contener datos sensibles como el .env o los respaldos).
 .git/
 .gitignore
 .env
 .env.*
 backups/
-*.sql
 __pycache__/
+**/__pycache__/
 *.pyc
 .vscode/
+*.sql.bak
 README.md
 LICENSE
+
+# Los .sql del proyecto si se necesitan (el Dockerfile copia db/ para que la
+# app pueda aplicar el esquema por si misma), pero los respaldos no.
+*.sql
+!db/*.sql

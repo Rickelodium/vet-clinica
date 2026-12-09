@@ -17,7 +17,7 @@
 
 ## 🎯 ¿Qué es VetsLAN?
 
-VetsLAN es una aplicación web dockerizada diseñada para operar **100% en red local (LAN) sin depender de internet** mediante un proxy inverso con **Nginx** (puerto 80). Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
+VetsLAN es una aplicación web dockerizada diseñada para operar **100% en red local (LAN) sin depender de internet** mediante un proxy inverso con **Nginx** (puerto 8080). Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
 
 ---
 
@@ -33,6 +33,18 @@ VetsLAN es una aplicación web dockerizada diseñada para operar **100% en red l
 * **Descuento automático por rubro y cálculo en vivo:** Separación clara entre **Consultorio → Caja** (medicación, cirugías y urgencias enviadas por el veterinario) y **Venta en Mostrador** (solo **Alimento / Ración, Juguetes y Accesorios** que no realiza el veterinario). Al ingresar el precio de lista se calcula al instante el descuento correspondiente (`10%`, `15%`, `50%` o `0%`), mostrando los beneficios Premium (`15% OFF` cirugías y `⚡ prioridad + 50% OFF` urgencias) únicamente en socios anuales Premium.
 * **Historial de pagos de cuotas/planes y alertas mejoradas:** Registro completo de altas, renovaciones y reactivaciones por propietario en la ficha, guía rápida de tarifas, recordatorio para ofrecer el plan anual y filtros por estado (`Al día`, `En tolerancia hasta el 15`, `En carencia`, `En mora` y `Dados de baja`).
 * **Restauración / Upload de Base de Datos (`SUPERADMIN`):** Botón en **Respaldos BD** (`/admin/respaldos`) para subir un archivo `.sql` descargado (hasta 50 MB) o restaurar directamente cualquier respaldo guardado en el servidor, exigiendo contraseña de `SUPERADMIN` + confirmación, creando antes una **copia preventiva automática** (`respaldo_pre_restauracion_*.sql`), validando la seguridad del SQL y aplicando migraciones de esquema si el respaldo fuera de una versión anterior.
+
+---
+
+## ✨ Novedades de la versión v1.4.1 (Conexión a la base de datos y despliegue)
+
+* **Arranque sin errores de conexión:** la contraseña de la base de datos se transmite en **UTF-8**. Antes se codificaba en latin-1 y cualquier contraseña con acento (por ejemplo `ñ`) provocaba un `Access denied (1045)` que impedía levantar la aplicación.
+* **Reintentos de conexión:** la aplicación espera a que MariaDB esté disponible antes de fallar. `depends_on: condition: service_healthy` no es respetado por `podman-compose` (lo traduce a `--requires`, que solo ordena el arranque).
+* **Error accionable:** un `1045` ya no muestra el traceback crudo de PyMySQL, sino un mensaje que explica el desfase de credenciales y apunta a `scripts/resync-credenciales.sh`.
+* **Esquema autosuficiente:** el esquema SQL (`db/schema.sql`) viaja dentro de la imagen y se aplica en cada arranque, así la aplicación ya no depende de que el script de inicialización del volumen se haya ejecutado. Los datos de prueba van aparte en `db/seed.sql` y son idempotentes.
+* **Despliegue que funciona:** los mounts llevan el relabel `:Z` de SELinux (sin él, Nginx no puede leer su configuración y se cae) y el sistema entra por el puerto **8080**, que es el único publicable en Podman rootless.
+* **Respaldos que sí se guardan:** `APP_UID`/`APP_GID` permiten que la aplicación (sin privilegios) escriba en `./backups`, y los errores ya no se ocultan.
+* **Rutas absolutas:** la aplicación ya no depende del directorio de trabajo desde el que se lanza.
 
 ---
 
@@ -127,21 +139,33 @@ El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones firmadas con e
    SECRET_KEY=una-clave-larga-y-aleatoria-de-mas-de-32-caracteres
    TZ=America/Montevideo
    HTTPS_ONLY=false
+
+   # Usuario del sistema (id -u / id -g): la app corre sin privilegios y
+   # escribe en ./backups, que le pertenece a este usuario.
+   APP_UID=1000
+   APP_GID=1000
    ```
+   > La contraseña admite acentos y caracteres especiales: la aplicación la
+   > transmite en UTF-8. Lo que **no** puede hacer es cambiarse en un volumen
+   > ya creado (ver *Solución de problemas*).
 
 3. **Levanta el sistema con Docker:**
    ```bash
    docker compose up --build -d
    ```
+   Con Podman se usa `podman-compose up --build -d`. En Podman el archivo
+   `docker-compose.yml` incluye `userns_mode: keep-id`, necesario para que el
+   usuario sin privilegios de la aplicación pueda escribir en `./backups`; con
+   Docker real esa línea se puede borrar.
 
 > [!NOTE]
-> Si el contenedor `vet_web` necesita escribir respaldos automáticos en la carpeta local `backups/`, asegúrate de que el directorio tenga permisos de escritura para el usuario del contenedor (`appuser`).
+> Si el contenedor `vet_web` necesita escribir respaldos automáticos en la carpeta local `backups/`, `APP_UID`/`APP_GID` deben coincidir con tu usuario (`id -u` / `id -g`).
 
 ---
 
 ## 💡 Primer Ingreso
 
-1. Abre el navegador en **`http://localhost/login`** (o desde otra PC de la clínica usando `http://<IP-del-servidor>/login`).
+1. Abre el navegador en **`http://localhost:8080/login`** (o desde otra PC de la clínica usando `http://<IP-del-servidor>:8080/login`).
 2. **En instalaciones nuevas** (base de datos vacía), inicia sesión con la cuenta inicial de `SUPERADMIN`:
    * **Usuario:** `admin`
    * **Contraseña:** `admin`
@@ -166,6 +190,42 @@ Los datos de la clínica se almacenan en un volumen persistente de Docker (`vet_
 
 > [!CAUTION]
 > **ADVERTENCIA CRÍTICA:** Nunca ejecutes `docker compose down -v`. La bandera `-v` elimina el volumen de MariaDB y borrará permanentemente todos los registros de la clínica.
+
+---
+
+## 🩺 Solución de problemas
+
+### `Access denied for user 'vet_user'@'...' (using password: YES)`
+
+Las variables `MARIADB_USER` y `MARIADB_PASSWORD` **sólo se aplican cuando el volumen se crea por primera vez**. Si el volumen ya existía y cambiaste la contraseña en el `.env`, MariaDB sigue guardando la anterior y la aplicación no puede entrar.
+
+Solución (re-sincroniza la contraseña con el valor actual del `.env`):
+```bash
+scripts/resync-credenciales.sh
+```
+
+### `rootlessport cannot expose privileged port 80`
+
+En Podman rootless no se pueden publicar puertos menores a 1024. Por eso el sistema entra por el **puerto 8080**. Para usar el 80 hay que habilitarlo en el sistema:
+```bash
+echo "net.ipv4.ip_unprivileged_port_start=80" | sudo tee /etc/sysctl.d/99-unprivileged-ports.conf
+sudo sysctl --system
+```
+
+### `nginx: [emerg] open() "/etc/nginx/conf.d/default.conf" failed (13: Permission denied)`
+
+Falta el relabel de SELinux en el mount de la configuración. El `docker-compose.yml` lo resuelve con `ro,Z`; si editás el compose, no lo quites.
+
+### Los respaldos automáticos no aparecen en `backups/`
+
+Revisá el log de la aplicación: `docker compose logs web | grep -i respaldo`. Si el directorio no es escribible, el aviso lo indica. Verificá que `APP_UID`/`APP_GID` del `.env` coincidan con tu usuario (`id -u` / `id -g`).
+
+### La aplicación reinicia en bucle
+
+```bash
+docker compose logs web --tail 50
+```
+Casi siempre es una diferencia entre la contraseña del `.env` y la guardada en el volumen (ver el primer caso de esta sección).
 
 ---
 
