@@ -20,9 +20,38 @@ a {
     color: #f8fafc;
 }
 
-.card {
+.card, .login-box {
     background: #1e293b;
+    border: 1px solid #334155;
+    color: #e2e8f0;
+}
+
+.login-box .subtitle,
+.login-box .footer-help,
+.field label {
+    color: #cbd5e1;
+}
+
+.login-box .footer-help {
+    border-top-color: #334155;
+}
+
+.kpi {
+    background: #0f172a;
     border-color: #334155;
+    color: #e2e8f0;
+}
+
+.kpi small {
+    color: #94a3b8;
+}
+
+.kpi strong {
+    color: #38bdf8;
+}
+
+.kpi.pendiente strong {
+    color: #f87171;
 }
 
 .entrada {
@@ -87,14 +116,19 @@ details.editar-datos summary {
     border: 1px solid #10b981;
 }
 
-.err {
+.err, .error {
     background: rgba(153, 27, 27, 0.45);
     color: #fca5a5;
     border: 1px solid #ef4444;
 }
 
+.badge.inactivo {
+    background: rgba(100, 116, 139, 0.35);
+    color: #cbd5e1;
+}
+
 /* =========================================
-   ANIMACIÓN DE FONDO (SOLO SUPERADMIN)
+   ANIMACIÓN DE FONDO (SOLO SUPERADMIN, GPU)
    ========================================= */
 body.superadmin-bg {
     background: linear-gradient(180deg, #0b1120 0%, #111827 100%);
@@ -125,6 +159,7 @@ body.superadmin-bg .topbar {
 
 .animal {
     position: absolute;
+    left: 0;
     opacity: 0.12;
     fill: #94a3b8;
     will-change: transform;
@@ -133,14 +168,14 @@ body.superadmin-bg .topbar {
 .perro-1 {
     bottom: 8%;
     width: 110px;
-    animation: caminar-der 28s linear infinite, paso 0.7s ease-in-out infinite;
+    animation: caminar-der 28s linear infinite;
 }
 
 .gato-1 {
     bottom: 34%;
     width: 85px;
     opacity: 0.09;
-    animation: caminar-izq 36s linear infinite, paso 0.85s ease-in-out infinite;
+    animation: caminar-izq 36s linear infinite;
     animation-delay: -10s;
 }
 
@@ -148,7 +183,7 @@ body.superadmin-bg .topbar {
     bottom: 64%;
     width: 95px;
     opacity: 0.07;
-    animation: caminar-der 44s linear infinite, paso 0.9s ease-in-out infinite;
+    animation: caminar-der 44s linear infinite;
     animation-delay: -22s;
 }
 
@@ -156,23 +191,24 @@ body.superadmin-bg .topbar {
     bottom: 82%;
     width: 70px;
     opacity: 0.06;
-    animation: caminar-izq 50s linear infinite, paso 1s ease-in-out infinite;
+    animation: caminar-izq 50s linear infinite;
     animation-delay: -5s;
 }
 
 @keyframes caminar-der {
-    0%   { left: -140px; }
-    100% { left: calc(100% + 140px); }
+    0%   { transform: translate3d(-140px, 0, 0); }
+    25%  { transform: translate3d(25vw, -4px, 0); }
+    50%  { transform: translate3d(55vw, 0, 0); }
+    75%  { transform: translate3d(85vw, -4px, 0); }
+    100% { transform: translate3d(calc(100vw + 140px), 0, 0); }
 }
 
 @keyframes caminar-izq {
-    0%   { left: calc(100% + 140px); transform: scaleX(-1); }
-    100% { left: -140px; transform: scaleX(-1); }
-}
-
-@keyframes paso {
-    0%, 100% { margin-bottom: 0px; }
-    50%      { margin-bottom: 6px; }
+    0%   { transform: translate3d(calc(100vw + 140px), 0, 0) scaleX(-1); }
+    25%  { transform: translate3d(75vw, -4px, 0) scaleX(-1); }
+    50%  { transform: translate3d(45vw, 0, 0) scaleX(-1); }
+    75%  { transform: translate3d(15vw, -4px, 0) scaleX(-1); }
+    100% { transform: translate3d(-140px, 0, 0) scaleX(-1); }
 }
 
 /* =========================================

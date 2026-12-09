@@ -1,6 +1,6 @@
--- Datos de demostración del sistema VetsLAN.
+-- Datos de demostracion del sistema VetsLAN.
 -- Idempotente: se puede reejecutar sin duplicar registros. Los propietarios
--- se localizan por cédula en lugar de depender de ids fijos.
+-- se localizan por cedula en lugar de depender de ids fijos.
 
 INSERT INTO propietarios (nombre_completo, cedula, telefono, tipo_cliente, fecha_ultimo_pago)
 SELECT 'María Gómez', '3.456.789-1', '099123456', 'SOCIO', DATE_SUB(CURDATE(), INTERVAL 10 DAY)

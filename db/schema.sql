@@ -1,7 +1,7 @@
 -- Esquema base del sistema VetsLAN.
--- Idempotente: se ejecuta en la creación del volumen y también en cada
--- arranque de la aplicación, de modo que la app nunca depende de que este
--- script se haya aplicado antes.
+-- Idempotente: se aplica al crear el volumen y tambien en cada arranque de
+-- la aplicacion, de modo que la app nunca depende de que este script se haya
+-- ejecutado antes (el esquema viaja dentro de la imagen).
 
 CREATE TABLE IF NOT EXISTS usuarios (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     activo TINYINT(1) NOT NULL DEFAULT 1,
     debe_cambiar_password TINYINT(1) NOT NULL DEFAULT 0,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS propietarios (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -23,8 +23,9 @@ CREATE TABLE IF NOT EXISTS propietarios (
     fecha_ultimo_pago DATE NOT NULL,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_tipo_cliente (tipo_cliente),
-    INDEX idx_propietario_cedula (cedula)
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    INDEX idx_propietario_cedula (cedula),
+    INDEX idx_fecha_ultimo_pago (fecha_ultimo_pago)
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS pacientes (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -36,7 +37,7 @@ CREATE TABLE IF NOT EXISTS pacientes (
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (propietario_id) REFERENCES propietarios(id) ON DELETE RESTRICT,
     INDEX idx_paciente_nombre (nombre)
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS historias_clinicas (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -51,4 +52,46 @@ CREATE TABLE IF NOT EXISTS historias_clinicas (
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (paciente_id) REFERENCES pacientes(id) ON DELETE RESTRICT,
     INDEX idx_historia_fecha (paciente_id, fecha_consulta)
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS suministros_medicamentos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    paciente_id INT NOT NULL,
+    tipo VARCHAR(30) NOT NULL,
+    medicamento VARCHAR(150) NOT NULL,
+    cantidad VARCHAR(80) NOT NULL,
+    veterinario_nombre VARCHAR(120) NOT NULL,
+    fecha_suministro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    estado VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE',
+    monto DECIMAL(10,2) NULL,
+    fecha_cobro DATETIME NULL,
+    cobrado_por VARCHAR(120) NULL,
+    FOREIGN KEY (paciente_id) REFERENCES pacientes(id) ON DELETE RESTRICT,
+    INDEX idx_paciente_estado (paciente_id, estado),
+    INDEX idx_paciente_estado_fecha (paciente_id, estado, fecha_suministro)
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS auditoria_logs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    usuario VARCHAR(150) NOT NULL,
+    rol VARCHAR(20) NOT NULL,
+    accion VARCHAR(60) NOT NULL,
+    detalle TEXT NOT NULL,
+    ip_origen VARCHAR(45) NULL,
+    equipo VARCHAR(120) NULL,
+    INDEX idx_fecha (fecha),
+    INDEX idx_accion (accion)
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS config_respaldos (
+    id INT PRIMARY KEY DEFAULT 1,
+    activo TINYINT(1) NOT NULL DEFAULT 0,
+    frecuencia VARCHAR(20) NOT NULL DEFAULT 'DIARIO',
+    fecha_programada DATE NULL,
+    hora_programada VARCHAR(5) NOT NULL DEFAULT '23:00',
+    ultimo_respaldo DATETIME NULL
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO config_respaldos (id, activo, frecuencia, hora_programada)
+VALUES (1, 0, 'DIARIO', '23:00');

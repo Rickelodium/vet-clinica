@@ -5,100 +5,99 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.3.6-1b4965?style=flat-square" alt="Versión 1.3.6">
-  <img src="https://img.shields.io/badge/FastAPI-0.100%2B-005571?style=flat-square&logo=fastapi" alt="FastAPI">
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.4.1-1b4965?style=flat-square" alt="Versión 1.4.1">
+  <img src="https://img.shields.io/badge/FastAPI-0.115%2B-005571?style=flat-square&logo=fastapi" alt="FastAPI">
   <img src="https://img.shields.io/badge/MariaDB-11-003545?style=flat-square&logo=mariadb" alt="MariaDB">
   <img src="https://img.shields.io/badge/Docker-Containerized-2496ED?style=flat-square&logo=docker" alt="Docker">
+  <img src="https://img.shields.io/badge/Nginx-Reverse%20Proxy-009639?style=flat-square&logo=nginx" alt="Nginx">
   <img src="https://img.shields.io/badge/Licencia-GNU%20AGPLv3-blue.svg?style=flat-square" alt="Licencia AGPLv3">
 </p>
+
 ---
 
 ## 🎯 ¿Qué es VetsLAN?
 
-VetsLAN es una aplicación web dockerizada diseñada para operar en la **red local (LAN)** de una clínica veterininaria. Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin depender de internet ni pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
-
-El servidor web (FastAPI + Uvicorn) se publica directamente en el puerto **8080** del servidor: no hace falta un proxy inverso adicional.
+VetsLAN es una aplicación web dockerizada diseñada para operar **100% en red local (LAN) sin depender de internet** mediante un proxy inverso con **Nginx** (puerto 8080). Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
 
 ---
 
-## ✨ Novedades de la versión v1.3.6 (Correcciones de despliegue)
+## ✨ Novedades de la versión v1.4.1 (Conexión a la base de datos y despliegue)
 
-* **Arranque sin errores de conexión:** la contraseña de la base de datos se transmite en **UTF-8**. Antes se codificaba en latin-1 y cualquier contraseña con acento (por ejemplo `ñ`)provocaba un `Access denied (1045)` que impedía levantar la aplicación.
-* **Reintentos de conexión:** la aplicación espera a que MariaDB esté disponible antes de fallar (en `podman-compose` la espera por *healthcheck* no se respeta).
-* **Esquema autosuficiente:** el esquema SQL viaja dentro de la imagen y se aplica en cada arranque, así la app ya no depende de que el script de inicialización del volumen se haya ejecutado.
-* **Sin proxy inverso:** se eliminó Nginx (era un punto de fallo adicional) y la aplicación se publica directamente en `http://<IP-del-servidor>:8080`.
-* **Respaldos que sí se guardan:** la carpeta `backups/` quedó con permisos correctos y los errores ya no se ocultan: si falla un respaldo automático, queda registrado en el log.
-* **Auditoría más completa:** los intentos de inicio de sesión fallidos también quedan registrados, y la dirección IP registrada ya no puede ser falsificada por un cliente.
-* **Claves temporales fuera de la URL:** la clave temporal de un reset ahora se muestra una sola vez en pantalla, sin quedar en el historial del navegador ni en los registros del servidor.
-
----
-
-## ✨ Novedades de la versión v1.3.5 (Respaldos de Base de Datos y Calendario)
-
-* **Respaldo manual inmediato (`SUPERADMIN`):** Nuevo panel **Respaldos BD** con botón de descarga directa para generar y bajar una copia completa de la base de datos en formato `.sql` en cualquier momento.
-* **Respaldos automáticos por almanaque (Schedule):** Permite programar copias de seguridad automáticas eligiendo **fecha específica**, **diario**, **semanal** o **mensual** y la hora exacta de ejecución, sin intervención manual.
-* **Almacenamiento local y descargas:** Los respaldos automáticos se guardan en la carpeta local `backups/` (excluida de Git en `.gitignore`) y pueden descargarse directamente desde el panel de `SUPERADMIN`.
-* **Trazabilidad en auditoría:** Tanto las descargas manuales (`DESCARGAR_RESPALDO`), los cambios de programación (`CONFIG_RESPALDO`) como las ejecuciones automáticas (`RESPALDO_AUTO`) quedan registrados en el log de auditoría.
+* **Arranque sin errores de conexión:** la contraseña de la base de datos se transmite en **UTF-8**. Antes se codificaba en latin-1 y cualquier contraseña con acento (por ejemplo `ñ`) provocaba un `Access denied (1045)` que impedía levantar la aplicación.
+* **Reintentos de conexión:** la aplicación espera a que MariaDB esté disponible antes de fallar. `depends_on: condition: service_healthy` no es respetado por `podman-compose` (lo traduce a `--requires`, que solo ordena el arranque).
+* **Error accionable:** un `1045` ya no muestra el traceback crudo de PyMySQL, sino un mensaje que explica el desfase de credenciales y apunta a `scripts/resync-credenciales.sh`.
+* **Esquema autosuficiente:** el esquema SQL (`db/schema.sql`) viaja dentro de la imagen y se aplica en cada arranque, así la aplicación ya no depende de que el script de inicialización del volumen se haya ejecutado. Los datos de prueba van aparte en `db/seed.sql` y son idempotentes.
+* **Despliegue que funciona:** los mounts llevan el relabel `:Z` de SELinux (sin él, Nginx no puede leer su configuración y se cae) y el sistema entra por el puerto **8080**, que es el único publicable en Podman rootless.
+* **Respaldos que sí se guardan:** `APP_UID`/`APP_GID` permiten que la aplicación (sin privilegios) escriba en `./backups`, y los errores ya no se ocultan.
+* **Rutas absolutas:** la aplicación ya no depende del directorio de trabajo desde el que se lanza.
 
 ---
 
-## ✨ Novedades de la versión v1.3.4 (Mejoras visuales y confort ocular)
+## ✨ Novedades de la versión v1.4.0 (Endurecimiento de Seguridad, Estabilidad y Rendimiento)
 
-* **Modo oscuro global para cuidar la vista:** Interfaz rediseñada con tonos oscuros suaves en todas las pantallas para reducir la fatiga visual durante jornadas largas en consultorio y mostrador.
-* **Impresión inteligente en papel:** Al imprimir historias clínicas, el sistema cambia automáticamente a fondo blanco y texto negro para ahorrar tinta/tóner y mantener la legibilidad legal.
-* **Portada animada en `SUPERADMIN`:** Fondo oscuro con siluetas animadas sutiles en el panel de administración de usuarios.
-* **Estilos centralizados:** Hoja de estilos unificada en `app/static/style.css` servida desde FastAPI para un mantenimiento más limpio y mayor velocidad de carga.
+### 🔐 Seguridad y Control de Acceso
+* **Protección CSRF global:** Todos los formularios `POST` (incluyendo la descarga de respaldos manuales) exigen validación de token CSRF por sesión.
+* **Sesiones revalidadas contra base de datos:** Cambios de rol, desactivaciones de cuenta o reseteos de clave se aplican en tiempo real. Además, el cambio obligatorio de contraseña (`debe_cambiar_password`) se exige en **todas** las rutas del sistema.
+* **Aislamiento estricto de perfiles:** Bloqueo explícito de `SUPERADMIN` sobre fichas clínicas (`/paciente/{id}`), verificación de clave actual en cambios voluntarios de contraseña y botón para **activar/desactivar cuentas** desde el panel de usuarios.
+* **Protección contra fuerza bruta y auditoría ampliada:** Rate limiting en `/login`, registro de intentos fallidos (`LOGIN_FALLIDO`), cierres de sesión (`LOGOUT`) y descargas de respaldos almacenados (`DESCARGAR_RESPALDO_ARCHIVO`).
+* **Mensajes flash en sesión:** Las claves temporales generadas al resetear usuarios ya no viajan en la URL ni quedan grabadas en logs de Nginx o historial del navegador.
+* **Cabeceras y entorno endurecidos:** Validación obligatoria de `SECRET_KEY`, desactivación por defecto de `/docs` y `/openapi.json`, cabecera `Content-Security-Policy` (CSP), lectura segura de IP real (`X-Real-IP`) y validación estricta de `username` y cookie de puesto (`vet_equipo`).
 
-* **Historia clínica optimizada:** La sección **Nueva Evolución Clínica** se ubica ahora por encima del suministro de medicamentos para seguir el flujo natural de consulta.
-* **Registro de Alimento / Ración:** Nuevo campo opcional en cada evolución clínica (visible en ficha, editable e incluido en la impresión).
-* **Suministro múltiple de medicamentos:** El veterinario puede cargar hasta **5 medicamentos o insumos** en una misma consulta, manteniendo la edición o eliminación individual mientras sigan pendientes en caja.
-* **Edición de nombres en `SUPERADMIN`:** Posibilidad de corregir el nombre completo de cualquier usuario registrado, dejando constancia del cambio (`EDITAR_NOMBRE`) en la auditoría.
-* **Identificación de Equipo / PC en Auditoría:** Cada puesto de la red local recibe un identificador persistente (`PC-XXXX (SO / Navegador)`) para distinguir exactamente desde qué computadora se realizó cada operación, incluso detrás del NAT de Docker.
-* **Respaldos locales protegidos:** `.gitignore` configurado para excluir automáticamente los volcados `.sql` locales y evitar subidas accidentales de datos privados.
+### ⚡ Rendimiento y Operación 100% Offline
+* **Gráfica de saldos 100% local (sin CDN):** Se eliminó la dependencia externa de `Chart.js`; la gráfica financiera ahora se renderiza localmente con `app/static/chart_saldos.js` para operar sin conexión a internet.
+* **Pool de conexiones a MariaDB:** Reutilización thread-safe de conexiones en lugar de abrir y cerrar TCP en cada petición.
+* **Dashboard optimizado en SQL:** Los totales de saldos y avisos a dueños se calculan mediante agregación en base de datos usando índices (`idx_fecha_ultimo_pago`), evitando cargar toda la tabla en memoria y evitando doble conteo cuando un propietario tiene varias mascotas.
+* **Respaldos consistentes y en streaming:** Los volcados `.sql` ahora corren con `START TRANSACTION WITH CONSISTENT SNAPSHOT`, escritura por lotes en streaming (bajo uso de RAM) y ejecución fuera del event loop (`asyncio.to_thread`) con renombrado atómico.
+* **Zona horaria local (`TZ`) y scheduler mejorado:** Contenedores configurados con `tzdata` y `TZ=America/Montevideo` por defecto, chequeo cada 20 segundos y soporte seguro para meses cortos en respaldos mensuales.
+* **Nginx y modo oscuro pulidos:** Compresión `gzip`, caché de archivos estáticos, animaciones GPU (`transform: translate3d`) y modo oscuro unificado en todas las pantallas (incluyendo login y KPIs).
+
+---
+
+## ✨ Historial de versiones anteriores
+
+* **v1.3.5:** Panel de Respaldos BD (`SUPERADMIN`), descarga manual `.sql`, programación por almanaque (fecha única, diario, semanal, mensual) y trazabilidad en auditoría.
+* **v1.3.4:** Modo oscuro global, impresión automática en fondo blanco/negro, portada animada en `SUPERADMIN` y estilos centralizados en `app/static/style.css`.
+* **v1.3.0 / v1.3.2:** Campo `Alimento / Ración`, suministro múltiple de hasta 5 medicamentos por consulta, edición de nombres y usernames en `SUPERADMIN`, e identificador de Equipo/PC en auditoría.
 
 ---
 
 ## 🔐 Seguridad, Roles y Control de Acceso
 
-El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones seguras, cabeceras HTTP de protección y cambio obligatorio de contraseña en el primer ingreso o tras un reseteo. El acceso está dividido en **3 perfiles cerrados**:
+El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones firmadas con expiración por turno (12 h), protección CSRF, cabeceras HTTP de protección (CSP, `X-Frame-Options`, `X-Content-Type-Options`) y cambio obligatorio de contraseña en el primer ingreso o tras un reseteo. El acceso está dividido en **3 perfiles cerrados**:
 
 | Rol | Perfil | Permisos Clave | Restricciones |
 | :--- | :--- | :--- | :--- |
-| **`SUPERADMIN`** | Dueño / Sistemas | Creación de usuarios, edición de nombres, cambio de roles, reseteo de claves con contraseña temporal y acceso exclusivo al **Registro de Auditoría**. | No interviene en caja ni accede a historias clínicas. |
-| **`ADMIN`** | Recepción / Caja | Altas y edición de propietarios/mascotas, control de planes (Socio Mensual / Pago Único), cobro de medicamentos, corrección de montos y registro de devoluciones. | **No ve** diagnósticos, alertas médicas ni historias clínicas. |
+| **`SUPERADMIN`** | Dueño / Sistemas | Creación de usuarios, edición de nombres/usuarios, cambio de roles, activación/desactivación de cuentas, reseteo de claves, respaldos de BD y acceso exclusivo al **Registro de Auditoría**. | No interviene en caja ni accede a fichas o historias clínicas. |
+| **`ADMIN`** | Recepción / Caja | Altas y edición de propietarios/mascotas (reutilizando propietarios por C.I.), control de planes (Socio Mensual / Pago Único), cobro de medicamentos, corrección de montos y registro de devoluciones. | **No ve** diagnósticos, alertas médicas ni historias clínicas. |
 | **`VET`** | Médico Veterinario | Historias clínicas (vista de 5 años + archivo histórico), registro de alimento/ración, edición de evoluciones, impresión legal (Ley N° 18.471), alertas médicas y suministro de hasta 5 medicamentos por consulta. | **No ve** precios, montos cobrados ni estados de cuenta. |
 
 ---
 
-## 🛡️ Panel de SUPERADMIN y Auditoría Inmutable
+## 🛡️ Panel de SUPERADMIN y Auditoría
 
 ### Gestión de Usuarios
-* **Cuentas individuales:** El `SUPERADMIN` crea cuentas personales para cada recepcionista (`ADMIN`) y médico (`VET`), asegurando que cada acción quede firmada por la persona real.
-* **Edición y recuperación:** Permite corregir nombres completos, reasignar roles y generar claves temporales aleatorias (`vet-xxxxxx`) que obligan al usuario a definir una nueva contraseña al iniciar sesión. La clave se muestra **una sola vez** en pantalla.
+* **Cuentas individuales:** El `SUPERADMIN` crea cuentas personales para cada recepcionista (`ADMIN`) y médico (`VET`), obligando a definir una clave propia en el primer ingreso.
+* **Control en tiempo real:** Permite corregir nombres completos y usernames, reasignar roles, **desactivar/reactivar cuentas** (cerrando sesiones activas al instante) y generar claves temporales aleatorias mostradas por única vez mediante sesión segura.
 
 ### Registro de Auditoría (`/admin/auditoria`)
 * **Acceso exclusivo:** Bloqueado con error `403` para cualquier rol distinto a `SUPERADMIN`.
-* **Trazabilidad completa:** Registra automáticamente cada inicio de sesión (`LOGIN`), los intentos fallidos (`LOGIN_FALLIDO`), alta y edición de pacientes, renovaciones de plan, evoluciones clínicas, suministros, ediciones, cobros, correcciones de montos, devoluciones y cambios de usuarios.
-* **Datos registrados:** Fecha y hora exacta, usuario, rol, tipo de acción, detalle completo, **identificador de Equipo / PC** y dirección IP de origen.
-* **Búsqueda y filtros:** Permite filtrar los movimientos por tipo de acción, usuario, detalle, equipo o IP.
+* **Trazabilidad completa:** Registra inicios de sesión exitosos (`LOGIN`), intentos fallidos (`LOGIN_FALLIDO`), cierres de sesión (`LOGOUT`), altas/ediciones de pacientes, renovaciones, evoluciones clínicas, suministros, cobros, correcciones, devoluciones, cambios de usuarios y descargas de respaldos.
+* **Datos registrados:** Fecha y hora local exacta, usuario, rol, tipo de acción, detalle completo, **identificador de Equipo / PC** y dirección IP real (`X-Real-IP`).
 
 ---
 
 ## 💊 Flujo de Medicamentos, Edición y Devoluciones
 
-El circuito entre consultorio y mostrador funciona directamente desde la ficha de cada paciente:
-
 1. **Suministro (`VET`):** El veterinario carga hasta **5 ítems** por consulta indicando tipo (*Inyección*, *Pastillas*, *Otro*), medicamento/insumo y cantidad/dosis. Mientras un ítem siga `PENDIENTE` en caja, puede **editarlo o eliminarlo**.
 2. **Cobro en caja (`ADMIN`):** En la ficha del paciente aparecen los medicamentos pendientes cargados por el médico. El administrativo ingresa el monto y registra el cobro.
-3. **Corrección de precios (`ADMIN`):** Si hubo un error al ingresar el importe de un medicamento ya cobrado, el administrativo puede **corregir el monto** directamente en el historial; el cambio queda asentado con el monto anterior y el nuevo en la auditoría.
-4. **Devoluciones (`ADMIN`):** Los cobros nunca se borran. Si corresponde reintegrar dinero al cliente, el botón **Devolver** cambia el estado del registro a `DEVUELTO` (con confirmación previa), bloquea futuras ediciones y deja constancia en caja y en la auditoría.
-5. **Edición de fichas:** El `ADMIN` puede corregir datos de filiación (nombre, C.I., teléfono, especie, raza) y el `VET` puede corregir evoluciones clínicas ya cargadas.
+3. **Corrección de precios (`ADMIN`):** Si hubo un error al ingresar el importe de un medicamento ya cobrado, el administrativo puede **corregir el monto** dejando asentado el monto anterior y el nuevo en la auditoría.
+4. **Devoluciones (`ADMIN`):** Los cobros nunca se borran. El botón **Devolver** cambia el estado a `DEVUELTO` (con confirmación previa), bloquea futuras ediciones y deja constancia en auditoría.
 
 ---
 
 ## 🚀 Requisitos Previos
 
-* Computadora o servidor local con **Docker** (Docker Compose v2) o **Podman** (`podman-compose`) instalados.
+* Computadora o servidor local con **Docker** y **Docker Compose** instalados.
 
 ---
 
@@ -111,53 +110,58 @@ El circuito entre consultorio y mostrador funciona directamente desde la ficha d
    ```
 
 2. **Crea el archivo de configuración `.env`:**
-   Al mismo nivel que `docker-compose.yml`, crea un archivo llamado exactamente `.env` con tus credenciales:
+   Copia el archivo de ejemplo y completa tus credenciales (se recomienda una `SECRET_KEY` de al menos 32 caracteres aleatorios):
+   ```bash
+   cp .env.example .env
+   ```
+   Variables principales en `.env`:
    ```env
    DB_HOST=db
    DB_NAME=veterinaria
    DB_USER=vet_user
-   DB_PASSWORD=cambia_esta_contrasena
-   DB_ROOT_PASSWORD=cambia_esta_contrasena_root
-   SECRET_KEY=cambia_esta_clave_larga_y_secreta
+   DB_PASSWORD=tu_contraseña_segura
+   DB_ROOT_PASSWORD=otra_contraseña_segura_para_root
+   SECRET_KEY=una-clave-larga-y-aleatoria-de-mas-de-32-caracteres
+   TZ=America/Montevideo
+   HTTPS_ONLY=false
 
-   # Tu usuario del sistema (id -u / id -g). Necesario para que la aplicación
-   # pueda escribir en la carpeta ./backups.
+   # Usuario del sistema (id -u / id -g): la app corre sin privilegios y
+   # escribe en ./backups, que le pertenece a este usuario.
    APP_UID=1000
    APP_GID=1000
-
-   TZ=America/Montevideo
    ```
    > La contraseña admite acentos y caracteres especiales: la aplicación la
    > transmite en UTF-8. Lo que **no** puede hacer es cambiarse en un volumen
    > ya creado (ver *Solución de problemas*).
 
-3. **Levanta el sistema:**
+3. **Levanta el sistema con Docker:**
    ```bash
-   # Con Docker
    docker compose up --build -d
-
-   # Con Podman
-   podman-compose up --build -d
    ```
-   > En Podman el archivo `docker-compose.yml` incluye `userns_mode: keep-id`,
-   > necesario para que el usuario sin privilegios de la aplicación pueda
-   > escribir en `./backups`. Si usás Docker real, podés borrar esa línea.
+   Con Podman se usa `podman-compose up --build -d`. En Podman el archivo
+   `docker-compose.yml` incluye `userns_mode: keep-id`, necesario para que el
+   usuario sin privilegios de la aplicación pueda escribir en `./backups`; con
+   Docker real esa línea se puede borrar.
+
+> [!NOTE]
+> Si el contenedor `vet_web` necesita escribir respaldos automáticos en la carpeta local `backups/`, `APP_UID`/`APP_GID` deben coincidir con tu usuario (`id -u` / `id -g`).
 
 ---
 
 ## 💡 Primer Ingreso
 
 1. Abre el navegador en **`http://localhost:8080/login`** (o desde otra PC de la clínica usando `http://<IP-del-servidor>:8080/login`).
-2. Inicia sesión con la cuenta inicial de `SUPERADMIN`:
+2. **En instalaciones nuevas** (base de datos vacía), inicia sesión con la cuenta inicial de `SUPERADMIN`:
    * **Usuario:** `admin`
    * **Contraseña:** `admin`
-3. Cambia la contraseña obligatoria y crea las cuentas individuales para el equipo (`ADMIN` y `VET`).
+   * El sistema te obligará a cambiar la contraseña inmediatamente antes de habilitar los paneles.
+3. **En actualizaciones sobre una clínica existente** (volumen `vet_db_data` ya creado), conserva exactamente tus usuarios y contraseñas actuales. Solo deberás volver a iniciar sesión en `/login` con tus credenciales habituales.
 
 ---
 
 ## 🔄 Mantenimiento y Actualizaciones Seguras
 
-Los datos de la clínica se almacenan en un volumen persistente (`vet_db_data`). Para actualizar sin perder información:
+Los datos de la clínica se almacenan en un volumen persistente de Docker (`vet_db_data`). Para actualizar sin perder información:
 
 1. **Respaldo preventivo de la base de datos (local, excluido de Git):**
    ```bash
@@ -193,9 +197,13 @@ echo "net.ipv4.ip_unprivileged_port_start=80" | sudo tee /etc/sysctl.d/99-unpriv
 sudo sysctl --system
 ```
 
+### `nginx: [emerg] open() "/etc/nginx/conf.d/default.conf" failed (13: Permission denied)`
+
+Falta el relabel de SELinux en el mount de la configuración. El `docker-compose.yml` lo resuelve con `ro,Z`; si editás el compose, no lo quites.
+
 ### Los respaldos automáticos no aparecen en `backups/`
 
-Revisá el log de la aplicación: `docker compose logs web | grep respaldos`. Si el directorio no es escribible, el aviso lo indica. Verificá que `APP_UID`/`APP_GID` del `.env` coincidan con tu usuario (`id -u` / `id -g`).
+Revisá el log de la aplicación: `docker compose logs web | grep -i respaldo`. Si el directorio no es escribible, el aviso lo indica. Verificá que `APP_UID`/`APP_GID` del `.env` coincidan con tu usuario (`id -u` / `id -g`).
 
 ### La aplicación reinicia en bucle
 

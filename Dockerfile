@@ -2,20 +2,20 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# Crear usuario sin privilegios para evitar correr como root.
-# El uid/gid 1000 coincide con el usuario del host en la mayoría de las
-# instalaciones (ver APP_UID en .env); si el uid ya existe, se cae a un
-# usuario libre porque el compose fija el usuario final con `user:`.
-RUN useradd -m -u 1000 appuser || useradd -m appuser
+# Zona horaria local y usuario sin privilegios para evitar correr como root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tzdata \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m appuser
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/ ./app/
-# El esquema SQL viaja en la imagen para que la aplicación pueda crear el
-# esquema base por sí misma en cada arranque.
+# El esquema SQL viaja en la imagen para que la aplicacion pueda crear el
+# esquema base por si misma en cada arranque.
 COPY db/ ./db/
-RUN chown -R appuser:appuser /app
+RUN mkdir -p /app/backups && chown -R appuser:appuser /app
 
 USER appuser
 
