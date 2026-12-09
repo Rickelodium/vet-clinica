@@ -7,8 +7,10 @@ import os
 import queue
 import re
 import secrets
+import time
 from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime
+from pathlib import Path
 from typing import Iterator, List, Optional
 import bcrypt
 import pymysql
@@ -39,6 +41,25 @@ _intentos_login_ip: dict[str, list[float]] = {}
 
 SECRET_KEY_PLACEHOLDER = "clave-temporal-cambiar-en-env"
 
+BASE_DIR = Path(__file__).resolve().parent          # .../app
+PROJECT_DIR = BASE_DIR.parent                        # raíz del proyecto
+SCHEMA_FILE = PROJECT_DIR / "db" / "schema.sql"
+
+
+def _password_db() -> bytes:
+    """Devuelve la contraseña de la BD como bytes UTF-8.
+
+    pymysql codifica las contraseñas `str` con latin-1, mientras que MariaDB
+    las guarda interpretadas según el charset de la conexión (utf8mb4). Con
+    una contraseña no-ASCII (por ejemplo 'ñ') ambos hashes difieren y el
+    servidor responde 1045 "Access denied for user ...". Pasando los bytes
+    UTF-8 explícitamente el hash coincide con el almacenado.
+    """
+    password = os.getenv("DB_PASSWORD", "")
+    if isinstance(password, str):
+        return password.encode("utf-8")
+    return password
+
 
 def _obtener_secret_key() -> str:
     clave = os.getenv("SECRET_KEY", "").strip()
@@ -59,23 +80,56 @@ def _obtener_secret_key() -> str:
 class PoolConexionesMySQL:
     """Pool liviano y thread-safe sobre PyMySQL sin dependencias externas."""
 
-    def __init__(self, max_size: int = 16):
+    def __init__(self, max_size: int = 16, max_intentos: int = 15, espera_inicial: float = 2.0):
         self._max_size = max_size
+        self._max_intentos = max_intentos
+        self._espera_inicial = espera_inicial
         self._pool: queue.LifoQueue[pymysql.connections.Connection] = queue.LifoQueue(maxsize=max_size)
 
     def _crear_conexion(self) -> pymysql.connections.Connection:
-        return pymysql.connect(
-            host=os.getenv("DB_HOST", "db"),
-            port=int(os.getenv("DB_PORT", "3306")),
-            user=os.getenv("DB_USER"),
-            password=os.getenv("DB_PASSWORD"),
-            database=os.getenv("DB_NAME"),
-            charset="utf8mb4",
-            cursorclass=pymysql.cursors.DictCursor,
-            connect_timeout=10,
-            read_timeout=60,
-            write_timeout=60,
-            autocommit=False,
+        """Abre una conexión reintentando.
+
+        Hace falta reintentar porque `depends_on: condition: service_healthy`
+        no es respetado por podman-compose (lo traduce a --requires, que solo
+        ordena el arranque), de modo que la app puede iniciar antes de que
+        MariaDB acepte conexiones.
+        """
+        ultimo_error: Optional[Exception] = None
+        for intento in range(1, self._max_intentos + 1):
+            try:
+                return pymysql.connect(
+                    host=os.getenv("DB_HOST", "db"),
+                    port=int(os.getenv("DB_PORT", "3306")),
+                    user=os.getenv("DB_USER"),
+                    password=_password_db(),
+                    database=os.getenv("DB_NAME"),
+                    charset="utf8mb4",
+                    cursorclass=pymysql.cursors.DictCursor,
+                    connect_timeout=10,
+                    read_timeout=60,
+                    write_timeout=60,
+                    autocommit=False,
+                )
+            except pymysql.err.OperationalError as exc:
+                ultimo_error = exc
+                codigo = exc.args[0] if exc.args else None
+                if codigo == 1045:
+                    # Desfase de credenciales: reintentar no va a ayudar.
+                    raise RuntimeError(
+                        "Acceso denegado (1045) a la base de datos para el usuario "
+                        f"'{os.getenv('DB_USER', '?')}'. La contraseña del archivo .env "
+                        "no coincide con la guardada en el volumen existente.\n"
+                        "Solución: ejecuta  scripts/resync-credenciales.sh  para "
+                        "re-sincronizarla, o verifica que DB_PASSWORD en .env sea la "
+                        "misma que se usó al crear el volumen por primera vez."
+                    ) from exc
+                logger.warning(
+                    "Conexión a la BD fallida (intento %d/%d): %s",
+                    intento, self._max_intentos, exc,
+                )
+                time.sleep(min(self._espera_inicial * intento, 10))
+        raise RuntimeError(
+            f"No se pudo conectar con la base de datos tras {self._max_intentos} intentos: {ultimo_error}"
         )
 
     def adquirir(self) -> pymysql.connections.Connection:
@@ -345,6 +399,30 @@ def _tipo_columna(cursor, tabla: str, columna: str) -> str:
     return str(fila["DATA_TYPE"]).lower() if fila else ""
 
 
+def _ejecutar_script_sql(cursor, ruta: Path) -> int:
+    """Ejecuta un .sql dividiéndolo por ';' (los scripts del proyecto son
+    sentencias simples, sin procedimientos almacenados)."""
+    if not ruta.is_file():
+        logger.warning("No se encontró el script SQL %s", ruta)
+        return 0
+    texto = ruta.read_text(encoding="utf-8")
+    # Se descartan las líneas de comentario antes de dividir: si no, el
+    # primer bloque "-- comentario\nCREATE TABLE ..." quedaría con el
+    # comentario pegado a la sentencia y MySQL lo rechazaría.
+    lineas = [
+        linea.split("--", 1)[0] if linea.lstrip().startswith("--") else linea
+        for linea in texto.splitlines()
+    ]
+    ejecutadas = 0
+    for bloque in "\n".join(lineas).split(";"):
+        sentencia = bloque.strip()
+        if not sentencia:
+            continue
+        cursor.execute(sentencia)
+        ejecutadas += 1
+    return ejecutadas
+
+
 def inicializar_usuarios_por_defecto() -> None:
     try:
         os.makedirs(BACKUP_DIR, exist_ok=True)
@@ -353,6 +431,12 @@ def inicializar_usuarios_por_defecto() -> None:
 
     with obtener_conexion() as conn:
         with conn.cursor() as cursor:
+            # El esquema base se (re)crea en cada arranque: la app no depende
+            # de que el script de inicialización del volumen se haya aplicado.
+            ejecutadas = _ejecutar_script_sql(cursor, SCHEMA_FILE)
+            if ejecutadas:
+                logger.info("Esquema base verificado (%d sentencias).", ejecutadas)
+
             if _tipo_columna(cursor, "usuarios", "rol") != "varchar":
                 cursor.execute("ALTER TABLE usuarios MODIFY COLUMN rol VARCHAR(20) NOT NULL")
 
@@ -583,8 +667,8 @@ app.add_middleware(
     https_only=_https_only,
     max_age=60 * 60 * 12,
 )
-templates = Jinja2Templates(directory="app/templates")
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 
 def render_template(request: Request, template_name: str, context: dict, status_code: int = 200) -> HTMLResponse:

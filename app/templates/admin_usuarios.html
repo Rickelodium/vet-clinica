@@ -80,6 +80,14 @@
         {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
         {% if error %}<div class="err">{{ error }}</div>{% endif %}
 
+        {% if clave_temporal %}
+        <div class="msg" style="border: 2px solid #f59e0b; background: #422006; color: #fde68a;">
+            <strong>Clave temporal de {{ clave_temporal.usuario }}:</strong>
+            <code style="font-size: 1.05rem; background: #1c1917; padding: 0.15rem 0.5rem; border-radius: 4px;">{{ clave_temporal.clave }}</code>
+            <p style="margin: 0.5rem 0 0 0;">Esta clave se muestra <strong>una sola vez</strong>. Entrégala al usuario: el sistema le exigirá cambiarla al iniciar sesión.</p>
+        </div>
+        {% endif %}
+
         <div class="card">
             <h3>1. Crear Nuevo Usuario</h3>
             <form method="post" action="/admin/usuarios/nuevo">

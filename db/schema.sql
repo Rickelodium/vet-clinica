@@ -1,3 +1,8 @@
+-- Esquema base del sistema VetsLAN.
+-- Idempotente: se aplica al crear el volumen y tambien en cada arranque de
+-- la aplicacion, de modo que la app nunca depende de que este script se haya
+-- ejecutado antes (el esquema viaja dentro de la imagen).
+
 CREATE TABLE IF NOT EXISTS usuarios (
     id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(50) NOT NULL UNIQUE,
@@ -90,22 +95,3 @@ CREATE TABLE IF NOT EXISTS config_respaldos (
 
 INSERT IGNORE INTO config_respaldos (id, activo, frecuencia, hora_programada)
 VALUES (1, 0, 'DIARIO', '23:00');
-
--- Datos de prueba
-INSERT INTO propietarios (nombre_completo, cedula, telefono, tipo_cliente, fecha_ultimo_pago)
-VALUES ('María Gómez', '3.456.789-1', '099123456', 'SOCIO', DATE_SUB(CURDATE(), INTERVAL 10 DAY));
-
-INSERT INTO pacientes (propietario_id, nombre, especie, raza, alergias_notas)
-VALUES (1, 'Luna', 'Perro', 'Labrador', 'Alergia a penicilina');
-
-INSERT INTO historias_clinicas (paciente_id, fecha_consulta, motivo, diagnostico, tratamiento, peso_kg, veterinario_nombre)
-VALUES (1, DATE_SUB(CURDATE(), INTERVAL 2 MONTH), 'Control anual y vacunas', 'Sana', 'Vacuna séxtuple + desparasitación', 26.50, 'Dra. Ana Pérez');
-
-INSERT INTO historias_clinicas (paciente_id, fecha_consulta, motivo, diagnostico, tratamiento, peso_kg, veterinario_nombre)
-VALUES (1, DATE_SUB(CURDATE(), INTERVAL 6 YEAR), 'Cachorra - primera consulta', 'Otitis leve', 'Gotas óticas por 7 días', 8.20, 'Dra. Ana Pérez');
-
-INSERT INTO propietarios (nombre_completo, cedula, telefono, tipo_cliente, fecha_ultimo_pago)
-VALUES ('Carlos Ruiz', '4.123.456-7', '098654321', 'PAGO_UNICO', DATE_SUB(CURDATE(), INTERVAL 5 DAY));
-
-INSERT INTO pacientes (propietario_id, nombre, especie, raza, alergias_notas)
-VALUES (2, 'Michi', 'Gato', 'Siamés', '');

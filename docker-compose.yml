@@ -10,8 +10,9 @@ services:
       MARIADB_USER: ${DB_USER}
       MARIADB_PASSWORD: ${DB_PASSWORD}
     volumes:
-      - vet_db_data:/var/lib/mysql
-      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - vet_db_data:/var/lib/mysql:Z
+      # schema.sql (esquema) y seed.sql (datos de prueba), en orden alfabetico.
+      - ./db:/docker-entrypoint-initdb.d:Z
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
@@ -23,7 +24,7 @@ services:
     container_name: vet_web
     restart: unless-stopped
     volumes:
-      - ./backups:/app/backups
+      - ./backups:/app/backups:Z
     depends_on:
       db:
         condition: service_healthy
@@ -33,23 +34,40 @@ services:
       DB_NAME: ${DB_NAME}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-16}
       SECRET_KEY: ${SECRET_KEY}
       HTTPS_ONLY: ${HTTPS_ONLY:-false}
+    # La app corre sin privilegios y escribe en ./backups, que pertenece al
+    # usuario del host: se necesita el mismo uid/gid dentro del contenedor.
+    # `userns_mode` solo existe en Podman: en Docker real se puede borrar.
+    userns_mode: keep-id
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     expose:
       - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/login', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 20s
 
   nginx:
     image: nginx:alpine
     container_name: vet_nginx
     restart: unless-stopped
     depends_on:
-      - web
+      web:
+        condition: service_healthy
     environment:
       TZ: ${TZ:-America/Montevideo}
     ports:
-      - "80:80"
+      # El puerto 80 no se puede publicar en Podman rootless (privileged
+      # port), por eso la clinica entra por el 8080.
+      - "8080:80"
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # El relabel :Z es necesario: sin el, SELinux impide al contenedor leer
+      # el archivo y nginx arranca con "Permission denied" y se cae.
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro,Z
 
 volumes:
   vet_db_data:
