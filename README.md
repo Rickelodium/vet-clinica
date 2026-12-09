@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.4.0-1b4965?style=flat-square" alt="Versión 1.4.0">
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.5.0-1b4965?style=flat-square" alt="Versión 1.5.0">
   <img src="https://img.shields.io/badge/FastAPI-0.115%2B-005571?style=flat-square&logo=fastapi" alt="FastAPI">
   <img src="https://img.shields.io/badge/MariaDB-11-003545?style=flat-square&logo=mariadb" alt="MariaDB">
   <img src="https://img.shields.io/badge/Docker-Containerized-2496ED?style=flat-square&logo=docker" alt="Docker">
@@ -18,6 +18,21 @@
 ## 🎯 ¿Qué es VetsLAN?
 
 VetsLAN es una aplicación web dockerizada diseñada para operar **100% en red local (LAN) sin depender de internet** mediante un proxy inverso con **Nginx** (puerto 80). Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
+
+---
+
+## ✨ Novedades de la versión v1.5.0 (Nuevas Tarifas, Bonificaciones de Socios, Caja Automática y Control de Bajas)
+
+### 💳 Planes, Tarifas y Bonificaciones
+* **Consulta Particular (Sin afiliación):** **$1.600** por consulta aislada (atención inmediata, sin compromiso mensual ni descuentos en tienda, cirugías o urgencias).
+* **Socio Mensual:** **$450/mes** — cubre **30 días** con **tolerancia hasta el día 15 del mes siguiente** y **10% de descuento** desde el día 1 en medicación, alimento y juguetes. Incluye **permanencia mínima de 6 meses** y **período de carencia de 30 días en consultas** para altas nuevas (eliminable abonando matrícula/consulta inmediata de **$1.600**). *No incluye bonificación en cirugías ni prioridad/bonificación en urgencias.*
+* **Socio Anual Contado (20% OFF exclusivo contado):** **$4.320/año** en vez de $5.400 (ahorro de **$1.080**, equivale a $360/mes) — cobertura de **12 meses (365 días) + 15 días de tolerancia**, **sin carencia**, **10% OFF** en medicación, alimento y juguetes, **15% OFF exclusivo en cirugías (castración, etc.)** y **⚡ prioridad de atención + 50% OFF exclusivo en urgencias**.
+* **Baja automática a los 60 días y reactivación:** Al superar **60 días sin pago de cuotas**, el socio pasa automáticamente a **Dado de Baja** (pierde el 10% OFF). Si abona la **deuda acumulada + el mes/plan en curso** (calculado automáticamente en pantalla), recupera de inmediato todos sus derechos.
+
+### 🧮 Caja sin Cuentas Manuales y Venta en Mostrador
+* **Descuento automático por rubro y cálculo en vivo:** Separación clara entre **Consultorio → Caja** (medicación, cirugías y urgencias enviadas por el veterinario) y **Venta en Mostrador** (solo **Alimento / Ración, Juguetes y Accesorios** que no realiza el veterinario). Al ingresar el precio de lista se calcula al instante el descuento correspondiente (`10%`, `15%`, `50%` o `0%`), mostrando los beneficios Premium (`15% OFF` cirugías y `⚡ prioridad + 50% OFF` urgencias) únicamente en socios anuales Premium.
+* **Historial de pagos de cuotas/planes y alertas mejoradas:** Registro completo de altas, renovaciones y reactivaciones por propietario en la ficha, guía rápida de tarifas, recordatorio para ofrecer el plan anual y filtros por estado (`Al día`, `En tolerancia hasta el 15`, `En carencia`, `En mora` y `Dados de baja`).
+* **Restauración / Upload de Base de Datos (`SUPERADMIN`):** Botón en **Respaldos BD** (`/admin/respaldos`) para subir un archivo `.sql` descargado (hasta 50 MB) o restaurar directamente cualquier respaldo guardado en el servidor, exigiendo contraseña de `SUPERADMIN` + confirmación, creando antes una **copia preventiva automática** (`respaldo_pre_restauracion_*.sql`), validando la seguridad del SQL y aplicando migraciones de esquema si el respaldo fuera de una versión anterior.
 
 ---
 
@@ -157,3 +172,7 @@ Los datos de la clínica se almacenan en un volumen persistente de Docker (`vet_
 ## 📄 Licencia
 
 Este proyecto se distribuye bajo la licencia **GNU AGPLv3**.
+
+## 🤝 Contribuidores y Agradecimientos
+
+* **[@nikolasribeiro](https://github.com/nikolasribeiro)** — Corrección de arranque con contraseñas UTF-8, despliegue simplificado (compatible con Podman rootless), mejoras de seguridad en auditoría/cobros y optimización de respaldos ([#1](https://github.com/Rickelodium/vet-clinica/pull/1)).
