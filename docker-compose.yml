@@ -62,8 +62,8 @@ services:
       TZ: ${TZ:-America/Montevideo}
     ports:
       # El puerto 80 no se puede publicar en Podman rootless (privileged
-      # port), por eso la clinica entra por el 8080.
-      - "8080:80"
+      # port), por eso la clinica entra por el 8081.
+      - "8081:80"
     volumes:
       # El relabel :Z es necesario: sin el, SELinux impide al contenedor leer
       # el archivo y nginx arranca con "Permission denied" y se cae.
