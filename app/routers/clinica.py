@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from app.config import TIPOS_SUMINISTRO_VET
 from app.db import obtener_conexion
 from app.security import exigir_sesion_accion, registrar_auditoria, set_flash, verificar_csrf
+from app.services.boveda import cifrar_campo, descifrar_fila
 from app.services.planes import parsear_peso_kg
 
 router = APIRouter()
@@ -30,7 +31,10 @@ def actualizar_alerta(
             cursor.execute("SELECT id FROM pacientes WHERE id = %s LIMIT 1", (paciente_id,))
             if not cursor.fetchone():
                 raise HTTPException(status_code=404, detail="Paciente no encontrado.")
-            cursor.execute("UPDATE pacientes SET alergias_notas = %s WHERE id = %s", (alergias_notas.strip(), paciente_id))
+            cursor.execute(
+                "UPDATE pacientes SET alergias_notas = %s WHERE id = %s",
+                (cifrar_campo(alergias_notas.strip()), paciente_id),
+            )
             registrar_auditoria(
                 cursor,
                 request,
@@ -75,11 +79,11 @@ def agregar_historia(
                 (
                     paciente_id,
                     fecha_consulta,
-                    motivo.strip(),
-                    diagnostico.strip(),
-                    tratamiento.strip(),
+                    cifrar_campo(motivo.strip()),
+                    cifrar_campo(diagnostico.strip()),
+                    cifrar_campo(tratamiento.strip()),
                     peso_valor,
-                    alimento_valor,
+                    cifrar_campo(alimento_valor),
                     user["nombre_completo"],
                 ),
             )
@@ -125,11 +129,11 @@ def editar_historia(
                    WHERE id = %s AND paciente_id = %s""",
                 (
                     fecha_consulta,
-                    motivo.strip(),
-                    diagnostico.strip(),
-                    tratamiento.strip(),
+                    cifrar_campo(motivo.strip()),
+                    cifrar_campo(diagnostico.strip()),
+                    cifrar_campo(tratamiento.strip()),
                     peso_valor,
-                    alimento_valor,
+                    cifrar_campo(alimento_valor),
                     historia_id,
                     paciente_id,
                 ),
@@ -171,7 +175,13 @@ def suministrar_medicamento(
                 cursor.execute(
                     """INSERT INTO suministros_medicamentos (paciente_id, tipo, medicamento, cantidad, veterinario_nombre)
                        VALUES (%s, %s, %s, %s, %s)""",
-                    (paciente_id, tipo_valido, med_limpio, cant_limpio, user["nombre_completo"]),
+                    (
+                        paciente_id,
+                        tipo_valido,
+                        cifrar_campo(med_limpio),
+                        cifrar_campo(cant_limpio),
+                        user["nombre_completo"],
+                    ),
                 )
                 suministro_id = cursor.lastrowid
                 registrar_auditoria(
@@ -204,7 +214,13 @@ def editar_medicamento(
                 """UPDATE suministros_medicamentos
                    SET tipo = %s, medicamento = %s, cantidad = %s
                    WHERE id = %s AND paciente_id = %s AND estado = 'PENDIENTE'""",
-                (tipo_valido, medicamento.strip(), cantidad.strip(), suministro_id, paciente_id),
+                (
+                    tipo_valido,
+                    cifrar_campo(medicamento.strip()),
+                    cifrar_campo(cantidad.strip()),
+                    suministro_id,
+                    paciente_id,
+                ),
             )
             if cursor.rowcount > 0:
                 registrar_auditoria(
@@ -237,6 +253,7 @@ def eliminar_medicamento(
             )
             item = cursor.fetchone()
             if item:
+                descifrar_fila(item, ("medicamento", "cantidad"))
                 cursor.execute(
                     "DELETE FROM suministros_medicamentos WHERE id = %s AND paciente_id = %s AND estado = 'PENDIENTE'",
                     (suministro_id, paciente_id),

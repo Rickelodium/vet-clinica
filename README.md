@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.5.1-1b4965?style=flat-square" alt="Versión 1.5.1">
+  <img src="https://img.shields.io/badge/Versi%C3%B3n-1.5.2-1b4965?style=flat-square" alt="Versión 1.5.2">
+  <img src="https://img.shields.io/badge/Cifrado-AES--256--GCM%20%2B%20scrypt-b45309?style=flat-square" alt="Cifrado AES-256-GCM + scrypt">
   <img src="https://img.shields.io/badge/FastAPI-0.115%2B-005571?style=flat-square&logo=fastapi" alt="FastAPI">
   <img src="https://img.shields.io/badge/MariaDB-11-003545?style=flat-square&logo=mariadb" alt="MariaDB">
   <img src="https://img.shields.io/badge/Alembic-Migrations-0f766e?style=flat-square" alt="Alembic">
@@ -19,6 +20,31 @@
 ## 🎯 ¿Qué es VetsLAN?
 
 VetsLAN es una aplicación web dockerizada diseñada para operar **100% en red local (LAN) sin depender de internet** mediante un proxy inverso con **Nginx** (puerto 8081) y preparada para crecer hacia HTTPS, múltiples workers, pasarelas POS y sucursales. Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
+
+---
+
+## ✨ Novedades de la versión v1.5.2 (Bóveda de Cifrado Alto y Respaldos Cifrados `.vetenc`)
+
+> Ver también las notas de lanzamiento completas y guía de actualización en [RELEASE_NOTES.md](RELEASE_NOTES.md).
+
+### 🔐 Bóveda de Cifrado Alto y Cierre de Base de Datos (`SUPERADMIN` → `/admin/boveda`)
+* **Botón directo "🔐 Cifrado Alto" en `SUPERADMIN`:** Visible desde el panel principal (`/admin/usuarios`) y desde Respaldos BD (`/admin/respaldos`), mostrando en tiempo real si la bóveda está **Desactivada**, **Abierta (Cifrada)** o **🔒 CERRADA (Sellada)**.
+* **Cifrado de sobre (*Envelope Encryption*) `AES-256-GCM + scrypt`:**
+  * Genera una llave aleatoria de datos (**DEK de 256 bits**) que cifra en MariaDB los campos sensibles de **`propietarios`**, **`pacientes`**, **`historias_clinicas`**, **`suministros_medicamentos`**, **`pagos_planes`** y **`auditoria_logs`** usando **AES-256-GCM** con nonce aleatorio de 96 bits por valor.
+  * Mantiene búsquedas y unicidad de C.I. mediante **Blind Index HMAC-SHA256** (`BIv1:...`) en `propietarios.cedula_normalizada`, sin exponer jamás la cédula en texto plano dentro de MariaDB.
+  * La DEK se envuelve por separado con dos claves derivadas por **`scrypt` (64 MiB por derivación)**: la **contraseña maestra elegida libremente por el `SUPERADMIN`** y un **Código de Recuperación imprimible de 160 bits** (`VETS-XXXX-...`).
+  * **Conocimiento cero en disco:** ni la contraseña maestra, ni el código de recuperación ni la DEK descifrada se almacenan jamás en disco, base de datos ni `.env`. Mientras la clínica trabaja, la DEK vive **exclusivamente en memoria RAM**.
+* **Cierre / Sellado instantáneo y arranque protegido:**
+  * Con el botón **"🔒 Cerrar / Sellar Base Ahora"**, el `SUPERADMIN` borra inmediatamente la DEK de la RAM; toda operación de `ADMIN` y `VET` queda bloqueada con pantalla `503 Base de Datos Cerrada` hasta volver a desbloquearla.
+  * Ante cualquier apagado, corte de luz o reinicio del servidor/contenedor, la base **siempre arranca cerrada (sellada)** por seguridad.
+  * El desbloqueo cuenta con *rate limiting* persistente en BD (`__boveda__`) contra ataques de fuerza bruta y registro en auditoría (`BOVEDA_ACTIVAR`, `BOVEDA_SELLAR`, `BOVEDA_DESBLOQUEAR`, `BOVEDA_DESBLOQUEAR_FALLO`, `BOVEDA_CAMBIAR_CLAVE`, `BOVEDA_DESACTIVAR`).
+* **Rotación instantánea y desactivación controlada:** El `SUPERADMIN` puede cambiar la contraseña maestra cuando quiera (con rotación opcional del código de recuperación) sin re-cifrar fila por fila, o descifrar completamente la base a texto plano desde la zona avanzada.
+* **Migración Alembic `0003_v1_5_2_boveda_cifrado`:** Crea la tabla `config_boveda` y amplía automáticamente las columnas sensibles para almacenar ciphertexts `ENCv1:...` y blind indexes `BIv1:...`.
+
+### 📦 Respaldos Portátiles Cifrados (`.vetenc`)
+* Desde **Respaldos BD** (`/admin/respaldos`) o **Cifrado Alto** (`/admin/boveda`), el `SUPERADMIN` puede **descargar** o **guardar en `backups/`** copias completas comprimidas (`zlib`) y cifradas con **AES-256-GCM + scrypt** usando cualquier contraseña elegida al momento (con cabecera autenticada AAD contra manipulación).
+* **Restauración nativa de `.vetenc` y `.sql`:** Permite subir o restaurar respaldos `.vetenc` del servidor ingresando la contraseña del archivo + la clave de `SUPERADMIN`. Al finalizar cualquier restauración, la RAM de la bóveda se sella automáticamente para evitar mezclar llaves.
+* **Suite ampliada (`38/38` tests `pytest`):** 12 nuevas pruebas en `tests/test_boveda.py` cubriendo AES-256-GCM, blind index, código de recuperación, `.vetenc`, bloqueo `503` en modo sellado, cifrado transparente en escritura/búsqueda, ciclo de vida completo y auditoría **CSP estricta** sobre todas las plantillas HTML.
 
 ---
 
@@ -97,7 +123,7 @@ El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones firmadas con e
 
 | Rol | Perfil | Permisos Clave | Restricciones |
 | :--- | :--- | :--- | :--- |
-| **`SUPERADMIN`** | Dueño / Sistemas | Gestión de usuarios y roles, activación/desactivación de cuentas, reseteo de claves, **configuración de Tarifas y Planes (`/admin/tarifas`)**, respaldos manuales/programados, **restauración/upload de BD (`.sql`)** y acceso exclusivo al **Registro de Auditoría**. | No interviene en caja ni accede a fichas o historias clínicas. |
+| **`SUPERADMIN`** | Dueño / Sistemas | Gestión de usuarios y roles, activación/desactivación de cuentas, reseteo de claves, **Bóveda de Cifrado Alto y Cierre de BD (`/admin/boveda`)**, **configuración de Tarifas y Planes (`/admin/tarifas`)**, respaldos manuales/programados/cifrados (`.sql` y `.vetenc`), **restauración de BD** y acceso exclusivo al **Registro de Auditoría**. | No interviene en caja ni accede a fichas o historias clínicas. |
 | **`ADMIN`** | Recepción / Caja | Altas y edición de propietarios/mascotas (con C.I. normalizada única y alta de mascotas adicionales sin alterar plan), gestión de planes, renovaciones, reactivaciones de bajas, historial de pagos, cobro de consultorio con descuentos automáticos en `Decimal`, **ventas en mostrador**, corrección de montos (preservando `fecha_cobro`) y devoluciones. | **No ve** diagnósticos, alertas médicas ni historias clínicas. |
 | **`VET`** | Médico Veterinario | Historias clínicas (vista de 5 años + archivo histórico), registro de alimento/ración, edición de evoluciones, impresión legal (Ley N° 18.471), alertas médicas y suministro de hasta 5 ítems por consulta (*Inyección*, *Pastillas*, *Cirugía*, *Urgencia*, *Otro*). | **No ve** precios, montos cobrados ni estados de cuenta. |
 
@@ -147,6 +173,32 @@ El sistema utiliza contraseñas cifradas con **bcrypt**, sesiones firmadas con e
 
 ---
 
+## 🛡️ Guía de Uso Responsable: Bóveda de Cifrado Alto y Respaldos `.vetenc`
+
+### 1. Cómo activar el Cifrado Alto por primera vez
+1. Inicia sesión como **`SUPERADMIN`** y pulsa el botón **🔐 Cifrado Alto** (`/admin/boveda`).
+2. Ingresa tu contraseña actual de `SUPERADMIN` y elige tu **Contraseña Maestra de Cifrado Alto** (mínimo 8 caracteres; recomendado 12+ caracteres).
+3. Deja marcada la opción **"Guardar copia preventiva cifrada (`.vetenc`)"** para contar con un respaldo inmediato protegido en `backups/`.
+4. Pulsa **🔐 Activar Cifrado Alto Ahora**.
+5. **Paso crítico — Código de Recuperación:** en pantalla aparecerá **una única vez** el código `VETS-XXXX-...` de 160 bits. Usa el botón **🖨️ Imprimir Hoja de Recuperación** y guárdalo en un lugar físico seguro (caja fuerte o sobre sellado fuera del servidor).
+
+### 2. Operación diaria: Cerrar (Sellar) y Abrir (Desbloquear) la base
+* **Al finalizar la jornada (o cuando quieras bloquear la clínica):** entra a **🔐 Cifrado Alto** y pulsa **🔒 Cerrar / Sellar Base Ahora**. La clave desaparece de la RAM y nadie (`ADMIN` ni `VET`) podrá ver ni modificar registros.
+* **Al iniciar la jornada (o tras reiniciar el servidor):** entra como `SUPERADMIN` → **🔐 Cifrado Alto**, ingresa tu Contraseña Maestra y pulsa **🔓 Abrir / Desbloquear Base de Datos**.
+* **Si olvidaste la Contraseña Maestra:** selecciona **"Código de Recuperación de Emergencia"** para desbloquear la base y luego establece una nueva contraseña maestra desde **"2. Cambiar Contraseña de Cifrado Alto"**.
+
+### 3. Respaldos cifrados `.vetenc`
+* En **Respaldos BD** (`/admin/respaldos`) o **Cifrado Alto** (`/admin/boveda`), puedes generar en cualquier momento una copia `.vetenc` cifrada con la contraseña que elijas para guardar en un pendrive, disco externo o nube.
+* Para restaurarla en el mismo u otro servidor VetsLAN, ve a **Respaldos BD → Recuperar / Subir Base de Datos**, selecciona el `.vetenc`, ingresa la **contraseña del archivo `.vetenc`** y tu **contraseña de `SUPERADMIN`**.
+
+> [!IMPORTANT]
+> **Responsabilidad de resguardo de claves (Conocimiento Cero):** VetsLAN nunca guarda tu Contraseña Maestra ni tu Código de Recuperación en disco ni en la base de datos. Si pierdes **ambos**, ni los desarrolladores ni el servidor podrán descifrar los datos protegidos. Imprime siempre el Código de Recuperación y conserva respaldos `.vetenc` probados.
+
+> [!NOTE]
+> **Compatibilidad con workers:** mientras la **Bóveda de Cifrado Alto** esté activa, mantén el contenedor `web` con **1 solo worker** (la configuración por defecto de `docker-compose.yml`), ya que la clave descifrada vive únicamente en la memoria RAM del proceso.
+
+---
+
 ## 📈 Escalado: Multi-Worker, HTTPS y Migraciones
 
 ### Despliegue con múltiples workers y scheduler dedicado
@@ -185,7 +237,7 @@ python3 -m venv .venv
 
 1. Abre el navegador en **`http://localhost:8081/login`** (o desde otra PC de la clínica usando `http://<IP-del-servidor>:8081/login`).
 2. **En instalaciones nuevas:** ingresa como `admin` / `admin` (`SUPERADMIN`); el sistema te obligará a cambiar la contraseña inmediatamente.
-3. **En actualizaciones desde v1.5.0:** se conservan todos tus usuarios, pacientes, historias y pagos; las nuevas tablas y columnas (`config_tarifas`, `login_intentos`, `cedula_normalizada`, `actualizado_en`) se migran automáticamente al arrancar.
+3. **En actualizaciones desde v1.5.0 / v1.5.1:** se conservan todos tus usuarios, pacientes, historias y pagos; las nuevas tablas y columnas (`config_tarifas`, `login_intentos`, `config_boveda`, `cedula_normalizada`, `actualizado_en` y ampliación de columnas cifrables) se migran automáticamente al arrancar mediante Alembic (`0001` → `0003`).
 
 ---
 

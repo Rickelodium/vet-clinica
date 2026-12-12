@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Base de Datos Cerrada - VetsLAN</title>
+    <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
+</head>
+<body class="page-login">
+    <div class="card boveda-lock-card">
+        <div class="boveda-lock-icon" aria-hidden="true">🔒</div>
+        <h1>Base de Datos Cerrada</h1>
+        <p class="help">
+            El Administrador del Sistema (<strong>SUPERADMIN</strong>) ha activado el cierre con <strong>Cifrado Alto</strong>.
+            Mientras la bóveda permanezca sellada, los registros de pacientes, historias clínicas y caja permanecen cifrados e inaccesibles.
+        </p>
+        {% if boveda and boveda.sellada_en %}
+            <p class="help">Cerrada desde: <strong>{{ boveda.sellada_en }}</strong></p>
+        {% endif %}
+
+        <div class="row mt-md">
+            <a href="/" class="btn-accion">↻ Reintentar ingreso</a>
+            {% if user %}
+            <form method="post" action="/logout" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn-peligro">Cerrar sesión ({{ user.username }})</button>
+            </form>
+            {% else %}
+            <a href="/login" class="btn-accion btn-secundario">Ir a Iniciar Sesión</a>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>

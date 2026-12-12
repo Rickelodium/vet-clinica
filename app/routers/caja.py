@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from app.config import CATEGORIAS_MOSTRADOR, TIPOS_PLAN_OFERTADOS
 from app.db import obtener_conexion
 from app.security import exigir_sesion_accion, registrar_auditoria, set_flash, verificar_csrf
+from app.services.boveda import cifrar_campo, descifrar_fila
 from app.services.planes import (
     CERO,
     calcular_cobro_plan,
@@ -141,7 +142,7 @@ def renovar_pago(
                     cobro["descuento_monto"],
                     cobro["monto_total"],
                     user["nombre_completo"],
-                    detalle[:255],
+                    cifrar_campo(detalle[:255]),
                 ),
             )
             registrar_auditoria(
@@ -296,8 +297,8 @@ def venta_mostrador(
                 (
                     paciente_id,
                     categoria,
-                    producto_limpio,
-                    cantidad_limpia,
+                    cifrar_campo(producto_limpio),
+                    cifrar_campo(cantidad_limpia),
                     calc["precio_lista"],
                     calc["descuento_pct"],
                     calc["descuento_monto"],
@@ -425,6 +426,7 @@ def devolver_cobro_medicamento(
             )
             item = cursor.fetchone()
             if item:
+                descifrar_fila(item, ("medicamento",))
                 # Preserva fecha_cobro original y registra cuándo se realizó la devolución en actualizado_en
                 cursor.execute(
                     """UPDATE suministros_medicamentos

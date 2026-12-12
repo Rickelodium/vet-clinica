@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Código de Recuperación de Emergencia - VetsLAN</title>
+    <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
+</head>
+<body class="page-respaldos">
+    <div class="topbar no-imprimir">
+        <div><strong>{{ user.nombre_completo }}</strong> (SUPERADMIN)</div>
+        <div class="topbar-actions">
+            <a href="/admin/boveda" class="topbar-link">Ir a Bóveda →</a>
+        </div>
+    </div>
+
+    <div class="card card-recovery">
+        <h1>🔑 {{ titulo_operacion }}</h1>
+
+        {% if registros_cifrados is not none %}
+        <div class="msg">
+            Se cifraron correctamente <strong>{{ registros_cifrados }}</strong> registros sensibles en MariaDB con <strong>AES-256-GCM + scrypt</strong>.
+            Estado actual de la Bóveda: <strong>{% if sellada %}🔒 CERRADA (Sellada){% else %}🛡️ ABIERTA (Clave en RAM){% endif %}</strong>.
+            {% if respaldo_archivo %}
+                <br>Copia preventiva cifrada guardada en el servidor: <code>{{ respaldo_archivo }}</code>.
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="alerta-baja">
+            <strong>⚠️ GUARDA ESTE CÓDIGO DE RECUPERACIÓN AHORA (SE MUESTRA UNA SOLA VEZ):</strong><br>
+            Por seguridad de conocimiento cero, este código <strong>NO se guarda en el servidor ni en la base de datos</strong>.
+            Si alguna vez olvidas tu Contraseña Maestra, este código es la <strong>única forma</strong> de recuperar el acceso a la base de datos cifrada.
+            Imprímelo y guárdalo en un lugar físico seguro (caja fuerte o sobre sellado).
+        </div>
+
+        <div class="recovery-box">
+            <small class="help">CÓDIGO DE RECUPERACIÓN VETSLAN (160 BITS)</small>
+            <div id="recovery-code-val" class="recovery-code">{{ recovery_code }}</div>
+            <div class="row mt-md no-imprimir">
+                <button type="button" class="btn-verde" data-action="print">🖨️ Imprimir Hoja de Recuperación</button>
+                <button type="button" class="btn-secundario" data-copy-target="recovery-code-val">📋 Copiar Código</button>
+                <span id="copy-feedback" class="help"></span>
+            </div>
+        </div>
+
+        <div class="solo-impresion aviso-ley">
+            <strong>RESGUARDO CONFIDENCIAL — CLÍNICA VETERINARIA (VETSLAN)</strong><br>
+            Este documento contiene la llave de recuperación de emergencia del Cifrado Alto de la base de datos.<br>
+            Conservar bajo llave fuera del servidor. Generado por: {{ user.nombre_completo }}.
+        </div>
+
+        <div class="mt-md no-imprimir">
+            <a href="/admin/boveda" class="btn-accion btn-boveda-oro">✓ Ya guardé mi Código de Recuperación — Volver a la Bóveda</a>
+        </div>
+    </div>
+
+    <script src="/static/app.js?v={{ asset_v }}" defer></script>
+</body>
+</html>

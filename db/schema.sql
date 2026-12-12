@@ -1,4 +1,4 @@
--- Esquema base del sistema VetsLAN (v1.5.1).
+-- Esquema base del sistema VetsLAN (v1.5.2).
 -- Idempotente: se aplica al crear el volumen y tambien en cada arranque de
 -- la aplicacion junto con las migraciones versionadas de Alembic.
 
@@ -15,17 +15,17 @@ CREATE TABLE IF NOT EXISTS usuarios (
 
 CREATE TABLE IF NOT EXISTS propietarios (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    nombre_completo VARCHAR(120) NOT NULL,
-    cedula VARCHAR(20) NOT NULL,
-    cedula_normalizada VARCHAR(20) NULL,
-    telefono VARCHAR(30) NOT NULL,
+    nombre_completo TEXT NOT NULL,
+    cedula VARCHAR(255) NOT NULL,
+    cedula_normalizada VARCHAR(80) NULL,
+    telefono VARCHAR(255) NOT NULL,
     tipo_cliente VARCHAR(30) NOT NULL DEFAULT 'PAGO_UNICO',
     fecha_ultimo_pago DATE NOT NULL,
     fecha_alta_socio DATE NULL,
     sin_carencia TINYINT(1) NOT NULL DEFAULT 0,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_tipo_cliente (tipo_cliente),
-    INDEX idx_propietario_cedula (cedula),
+    INDEX idx_propietario_cedula (cedula(191)),
     UNIQUE INDEX uq_propietario_cedula_norm (cedula_normalizada),
     INDEX idx_fecha_ultimo_pago (fecha_ultimo_pago)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -33,24 +33,24 @@ CREATE TABLE IF NOT EXISTS propietarios (
 CREATE TABLE IF NOT EXISTS pacientes (
     id INT AUTO_INCREMENT PRIMARY KEY,
     propietario_id INT NOT NULL,
-    nombre VARCHAR(80) NOT NULL,
-    especie VARCHAR(50) NOT NULL,
-    raza VARCHAR(80) DEFAULT 'Mestizo',
-    alergias_notas VARCHAR(255) DEFAULT '',
+    nombre VARCHAR(512) NOT NULL,
+    especie VARCHAR(255) NOT NULL,
+    raza VARCHAR(512) DEFAULT 'Mestizo',
+    alergias_notas TEXT NULL,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (propietario_id) REFERENCES propietarios(id) ON DELETE RESTRICT,
-    INDEX idx_paciente_nombre (nombre)
+    INDEX idx_paciente_nombre (nombre(191))
 ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS historias_clinicas (
     id INT AUTO_INCREMENT PRIMARY KEY,
     paciente_id INT NOT NULL,
     fecha_consulta DATE NOT NULL,
-    motivo VARCHAR(200) NOT NULL,
-    diagnostico TEXT NOT NULL,
-    tratamiento TEXT NOT NULL,
+    motivo TEXT NOT NULL,
+    diagnostico MEDIUMTEXT NOT NULL,
+    tratamiento MEDIUMTEXT NOT NULL,
     peso_kg DECIMAL(5,2) NULL,
-    alimento_racion VARCHAR(255) NULL,
+    alimento_racion TEXT NULL,
     veterinario_nombre VARCHAR(120) NOT NULL DEFAULT 'Veterinario',
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (paciente_id) REFERENCES pacientes(id) ON DELETE RESTRICT,
@@ -61,8 +61,8 @@ CREATE TABLE IF NOT EXISTS suministros_medicamentos (
     id INT AUTO_INCREMENT PRIMARY KEY,
     paciente_id INT NOT NULL,
     tipo VARCHAR(30) NOT NULL,
-    medicamento VARCHAR(150) NOT NULL,
-    cantidad VARCHAR(80) NOT NULL,
+    medicamento TEXT NOT NULL,
+    cantidad VARCHAR(512) NOT NULL,
     veterinario_nombre VARCHAR(120) NOT NULL,
     fecha_suministro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     estado VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE',
@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS pagos_planes (
     monto_total DECIMAL(10,2) NOT NULL,
     fecha_pago DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     cobrado_por VARCHAR(120) NOT NULL,
-    detalle VARCHAR(255) NOT NULL DEFAULT '',
+    detalle TEXT NULL,
     FOREIGN KEY (propietario_id) REFERENCES propietarios(id) ON DELETE RESTRICT,
     INDEX idx_pagos_prop_fecha (propietario_id, fecha_pago)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS auditoria_logs (
     usuario VARCHAR(150) NOT NULL,
     rol VARCHAR(20) NOT NULL,
     accion VARCHAR(60) NOT NULL,
-    detalle TEXT NOT NULL,
+    detalle MEDIUMTEXT NOT NULL,
     ip_origen VARCHAR(45) NULL,
     equipo VARCHAR(120) NULL,
     INDEX idx_fecha (fecha),
@@ -160,3 +160,26 @@ CREATE TABLE IF NOT EXISTS login_intentos (
     INDEX idx_login_ip_fecha (ip_origen, creado_en),
     INDEX idx_login_ip_user_fecha (ip_origen, username, creado_en)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS config_boveda (
+    id INT PRIMARY KEY DEFAULT 1,
+    activa TINYINT(1) NOT NULL DEFAULT 0,
+    sellada TINYINT(1) NOT NULL DEFAULT 0,
+    algoritmo VARCHAR(40) NOT NULL DEFAULT 'AES-256-GCM+SCRYPT',
+    kdf_n INT NOT NULL DEFAULT 65536,
+    kdf_r INT NOT NULL DEFAULT 8,
+    kdf_p INT NOT NULL DEFAULT 1,
+    salt_password VARCHAR(64) NULL,
+    dek_envuelta_password TEXT NULL,
+    salt_recovery VARCHAR(64) NULL,
+    dek_envuelta_recovery TEXT NULL,
+    verificador_dek VARCHAR(128) NULL,
+    clave_version INT NOT NULL DEFAULT 0,
+    activada_en DATETIME NULL,
+    activada_por VARCHAR(120) NULL,
+    sellada_en DATETIME NULL,
+    desbloqueada_en DATETIME NULL,
+    actualizada_en DATETIME NULL
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO config_boveda (id, activa, sellada) VALUES (1, 0, 0);

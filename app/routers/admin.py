@@ -11,23 +11,53 @@ from typing import Optional
 
 import pymysql
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
 
-from app.config import BACKUP_DIR, HORA_RE, MAX_RESTORE_BYTES, USERNAME_RE, logger
+from app.config import (
+    BACKUP_DIR,
+    BOVEDA_MIN_PASSWORD_LEN,
+    HORA_RE,
+    MAX_RESTORE_BYTES,
+    USERNAME_RE,
+    logger,
+)
 from app.db import obtener_conexion
 from app.security import (
     exigir_sesion_accion,
     exigir_sesion_get,
     hash_password,
+    limpiar_intentos_usuario,
+    login_esta_bloqueado,
+    obtener_ip,
     pop_flash,
     registrar_auditoria,
+    registrar_intento_fallido,
     render_template,
     set_flash,
     verificar_csrf,
     verificar_password,
 )
+from app.services.boveda import (
+    BovedaClaveInvalidaError,
+    BovedaError,
+    activar_boveda_sync,
+    boveda_esta_abierta,
+    cambiar_clave_boveda_sync,
+    desactivar_boveda_sync,
+    desbloquear_boveda_sync,
+    descifrar_campo,
+    es_respaldo_cifrado,
+    obtener_estado_boveda,
+    sellar_boveda_sync,
+)
 from app.services.planes import formatear_uyu_entero, parsear_monto_decimal
-from app.services.respaldos import generar_sql_respaldo_chunks, restaurar_base_datos_sync
+from app.services.respaldos import (
+    generar_respaldo_cifrado_bytes_sync,
+    generar_sql_respaldo_chunks,
+    guardar_respaldo_cifrado_sync,
+    restaurar_base_datos_sync,
+    restaurar_respaldo_cifrado_sync,
+)
 from app.services.tarifas import guardar_tarifas, invalidar_cache_tarifas, obtener_tarifas
 
 router = APIRouter(prefix="/admin")
@@ -48,7 +78,13 @@ def panel_admin_usuarios(request: Request):
     return render_template(
         request,
         "admin_usuarios.html",
-        {"user": user, "usuarios": usuarios, "msg": msg, "error": error},
+        {
+            "user": user,
+            "usuarios": usuarios,
+            "boveda": obtener_estado_boveda(),
+            "msg": msg,
+            "error": error,
+        },
     )
 
 
@@ -58,30 +94,58 @@ def panel_auditoria(request: Request, accion: str = "", q: str = ""):
     if redir:
         return redir
 
+    boveda = obtener_estado_boveda()
+    q_limpia = q.strip()
+    accion_limpia = accion.strip()
     condiciones, params = [], []
-    if accion.strip():
+    if accion_limpia:
         condiciones.append("accion = %s")
-        params.append(accion.strip())
-    if q.strip():
-        like = f"%{q.strip()}%"
+        params.append(accion_limpia)
+
+    filtrar_q_en_python = bool(q_limpia and boveda["activa"])
+    if q_limpia and not filtrar_q_en_python:
+        like = f"%{q_limpia}%"
         condiciones.append("(usuario LIKE %s OR detalle LIKE %s OR ip_origen LIKE %s OR equipo LIKE %s)")
         params.extend([like, like, like, like])
     where_sql = f"WHERE {' AND '.join(condiciones)}" if condiciones else ""
+    limite = 1000 if filtrar_q_en_python else 250
 
     with obtener_conexion() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                f"SELECT * FROM auditoria_logs {where_sql} ORDER BY id DESC LIMIT 250",
+                f"SELECT * FROM auditoria_logs {where_sql} ORDER BY id DESC LIMIT {limite}",
                 tuple(params),
             )
-            logs = cursor.fetchall()
+            logs_raw = cursor.fetchall()
             cursor.execute("SELECT DISTINCT accion FROM auditoria_logs ORDER BY accion ASC")
             acciones = [r["accion"] for r in cursor.fetchall()]
+
+    fallback = "🔒 [Detalle cifrado — desbloquea la Bóveda de Cifrado Alto para leer]"
+    logs = []
+    q_low = q_limpia.lower()
+    for log in logs_raw:
+        log["detalle"] = descifrar_campo(log.get("detalle"), fallback_sellada=fallback)
+        if filtrar_q_en_python:
+            haystack = " ".join(
+                str(log.get(k) or "") for k in ("usuario", "detalle", "ip_origen", "equipo")
+            ).lower()
+            if q_low not in haystack:
+                continue
+        logs.append(log)
+        if len(logs) >= 250:
+            break
 
     return render_template(
         request,
         "admin_auditoria.html",
-        {"user": user, "logs": logs, "acciones": acciones, "accion_sel": accion.strip(), "q": q.strip()},
+        {
+            "user": user,
+            "logs": logs,
+            "acciones": acciones,
+            "accion_sel": accion_limpia,
+            "q": q_limpia,
+            "boveda": boveda,
+        },
     )
 
 
@@ -424,13 +488,14 @@ def vista_respaldos(request: Request):
     archivos = []
     if os.path.isdir(BACKUP_DIR):
         for nombre in sorted(os.listdir(BACKUP_DIR), reverse=True):
-            if nombre.endswith(".sql"):
+            if nombre.endswith(".sql") or nombre.endswith(".vetenc"):
                 ruta = os.path.join(BACKUP_DIR, nombre)
                 try:
                     stat = os.stat(ruta)
                     archivos.append(
                         {
                             "nombre": nombre,
+                            "cifrado": nombre.endswith(".vetenc"),
                             "tamano": f"{stat.st_size / 1024:.1f} KB",
                             "fecha": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
                         }
@@ -445,6 +510,8 @@ def vista_respaldos(request: Request):
             "user": user,
             "config": config,
             "archivos": archivos,
+            "boveda": obtener_estado_boveda(),
+            "min_pass_len": BOVEDA_MIN_PASSWORD_LEN,
             "msg": msg,
             "error": error,
             "hoy": date.today().isoformat(),
@@ -467,6 +534,90 @@ def descargar_respaldo_ahora(request: Request, _csrf: None = Depends(verificar_c
         media_type="application/sql",
         headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
     )
+
+
+@router.post("/respaldos/descargar-cifrado")
+async def descargar_respaldo_cifrado(
+    request: Request,
+    clave_respaldo: str = Form(...),
+    confirmar_clave_respaldo: str = Form(...),
+    _csrf: None = Depends(verificar_csrf),
+):
+    user = exigir_sesion_accion(request, ("SUPERADMIN",))
+
+    if clave_respaldo != confirmar_clave_respaldo:
+        set_flash(request, "error", "Las contraseñas del respaldo cifrado no coinciden.")
+        return RedirectResponse(url="/admin/respaldos", status_code=303)
+
+    try:
+        datos = await asyncio.to_thread(generar_respaldo_cifrado_bytes_sync, clave_respaldo)
+    except ValueError as exc:
+        set_flash(request, "error", str(exc))
+        return RedirectResponse(url="/admin/respaldos", status_code=303)
+    except Exception as exc:
+        logger.exception("Error generando respaldo cifrado .vetenc")
+        set_flash(request, "error", f"No se pudo generar el respaldo cifrado ({exc}).")
+        return RedirectResponse(url="/admin/respaldos", status_code=303)
+
+    nombre = f"respaldo_vetslan_{datetime.now().strftime('%Y%m%d_%H%M%S')}.vetenc"
+    with obtener_conexion() as conn:
+        with conn.cursor() as cursor:
+            registrar_auditoria(
+                cursor,
+                request,
+                user,
+                "DESCARGAR_RESPALDO_CIFRADO",
+                f"Descargó respaldo cifrado AES-256-GCM (.vetenc): {nombre}",
+            )
+        conn.commit()
+
+    return Response(
+        content=datos,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
+
+
+@router.post("/respaldos/guardar-cifrado")
+async def guardar_respaldo_cifrado_servidor(
+    request: Request,
+    clave_respaldo: str = Form(...),
+    confirmar_clave_respaldo: str = Form(...),
+    _csrf: None = Depends(verificar_csrf),
+):
+    user = exigir_sesion_accion(request, ("SUPERADMIN",))
+
+    if clave_respaldo != confirmar_clave_respaldo:
+        set_flash(request, "error", "Las contraseñas del respaldo cifrado no coinciden.")
+        return RedirectResponse(url="/admin/respaldos", status_code=303)
+
+    try:
+        nombre = await asyncio.to_thread(guardar_respaldo_cifrado_sync, clave_respaldo)
+    except ValueError as exc:
+        set_flash(request, "error", str(exc))
+        return RedirectResponse(url="/admin/respaldos", status_code=303)
+    except Exception as exc:
+        logger.exception("Error guardando respaldo cifrado en servidor")
+        set_flash(request, "error", f"No se pudo guardar el respaldo cifrado ({exc}).")
+        return RedirectResponse(url="/admin/respaldos", status_code=303)
+
+    with obtener_conexion() as conn:
+        with conn.cursor() as cursor:
+            registrar_auditoria(
+                cursor,
+                request,
+                user,
+                "GUARDAR_RESPALDO_CIFRADO",
+                f"Guardó respaldo cifrado AES-256-GCM en servidor: {nombre}",
+            )
+        conn.commit()
+
+    set_flash(
+        request,
+        "msg",
+        f"Respaldo cifrado AES-256-GCM guardado en el servidor: {nombre}. Recuerda resguardar la contraseña elegida.",
+    )
+    return RedirectResponse(url="/admin/respaldos", status_code=303)
 
 
 @router.post("/respaldos/programar")
@@ -522,7 +673,12 @@ def descargar_archivo_respaldo(request: Request, nombre_archivo: str):
     if redir:
         return redir
 
-    if "/" in nombre_archivo or "\\" in nombre_archivo or ".." in nombre_archivo or not nombre_archivo.endswith(".sql"):
+    if (
+        "/" in nombre_archivo
+        or "\\" in nombre_archivo
+        or ".." in nombre_archivo
+        or not (nombre_archivo.endswith(".sql") or nombre_archivo.endswith(".vetenc"))
+    ):
         raise HTTPException(status_code=400, detail="Nombre de archivo inválido.")
 
     ruta = os.path.realpath(os.path.join(BACKUP_DIR, nombre_archivo))
@@ -535,7 +691,8 @@ def descargar_archivo_respaldo(request: Request, nombre_archivo: str):
             registrar_auditoria(cursor, request, user, "DESCARGAR_RESPALDO_ARCHIVO", f"Descargó respaldo almacenado: {nombre_archivo}")
         conn.commit()
 
-    return FileResponse(path=ruta, filename=nombre_archivo, media_type="application/sql")
+    media_type = "application/octet-stream" if nombre_archivo.endswith(".vetenc") else "application/sql"
+    return FileResponse(path=ruta, filename=nombre_archivo, media_type=media_type)
 
 
 def _verificar_password_superadmin(usuario_id: int, password_confirm: str) -> bool:
@@ -599,6 +756,7 @@ async def restaurar_respaldo_upload(
     request: Request,
     archivo_sql: UploadFile = File(...),
     password_confirm: str = Form(...),
+    password_respaldo: str = Form(""),
     confirmar_reemplazo: str = Form(""),
     _csrf: None = Depends(verificar_csrf),
 ):
@@ -613,8 +771,10 @@ async def restaurar_respaldo_upload(
         return RedirectResponse(url="/admin/respaldos", status_code=303)
 
     nombre_archivo = (archivo_sql.filename or "").strip()
-    if not nombre_archivo.lower().endswith(".sql"):
-        set_flash(request, "error", "El archivo debe tener extensión .sql.")
+    es_ext_enc = nombre_archivo.lower().endswith(".vetenc")
+    es_ext_sql = nombre_archivo.lower().endswith(".sql")
+    if not (es_ext_sql or es_ext_enc):
+        set_flash(request, "error", "El archivo debe tener extensión .sql o .vetenc.")
         return RedirectResponse(url="/admin/respaldos", status_code=303)
 
     raw_bytes = await archivo_sql.read(MAX_RESTORE_BYTES + 1)
@@ -627,13 +787,20 @@ async def restaurar_respaldo_upload(
         return RedirectResponse(url="/admin/respaldos", status_code=303)
 
     try:
-        contenido_sql = raw_bytes.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        set_flash(request, "error", "El archivo .sql no tiene codificación UTF-8 válida.")
-        return RedirectResponse(url="/admin/respaldos", status_code=303)
-
-    try:
-        ejecutadas, respaldo_previo = await asyncio.to_thread(restaurar_base_datos_sync, contenido_sql)
+        if es_ext_enc or es_respaldo_cifrado(raw_bytes):
+            if not password_respaldo:
+                set_flash(request, "error", "Este respaldo está cifrado (.vetenc). Ingresa la contraseña del respaldo.")
+                return RedirectResponse(url="/admin/respaldos", status_code=303)
+            ejecutadas, respaldo_previo = await asyncio.to_thread(
+                restaurar_respaldo_cifrado_sync, raw_bytes, password_respaldo
+            )
+        else:
+            try:
+                contenido_sql = raw_bytes.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                set_flash(request, "error", "El archivo .sql no tiene codificación UTF-8 válida.")
+                return RedirectResponse(url="/admin/respaldos", status_code=303)
+            ejecutadas, respaldo_previo = await asyncio.to_thread(restaurar_base_datos_sync, contenido_sql)
     except ValueError as exc:
         set_flash(request, "error", str(exc))
         return RedirectResponse(url="/admin/respaldos", status_code=303)
@@ -651,6 +818,7 @@ async def restaurar_respaldo_servidor(
     request: Request,
     nombre_archivo: str,
     password_confirm: str = Form(...),
+    password_respaldo: str = Form(""),
     _csrf: None = Depends(verificar_csrf),
 ):
     user = exigir_sesion_accion(request, ("SUPERADMIN",))
@@ -659,7 +827,9 @@ async def restaurar_respaldo_servidor(
         set_flash(request, "error", "Contraseña de SUPERADMIN incorrecta. Restauración cancelada.")
         return RedirectResponse(url="/admin/respaldos", status_code=303)
 
-    if "/" in nombre_archivo or "\\" in nombre_archivo or ".." in nombre_archivo or not nombre_archivo.endswith(".sql"):
+    es_ext_enc = nombre_archivo.endswith(".vetenc")
+    es_ext_sql = nombre_archivo.endswith(".sql")
+    if "/" in nombre_archivo or "\\" in nombre_archivo or ".." in nombre_archivo or not (es_ext_sql or es_ext_enc):
         raise HTTPException(status_code=400, detail="Nombre de archivo inválido.")
 
     ruta = os.path.realpath(os.path.join(BACKUP_DIR, nombre_archivo))
@@ -673,9 +843,19 @@ async def restaurar_respaldo_servidor(
         return RedirectResponse(url="/admin/respaldos", status_code=303)
 
     try:
-        with open(ruta, "r", encoding="utf-8-sig") as f:
-            contenido_sql = f.read()
-        ejecutadas, respaldo_previo = await asyncio.to_thread(restaurar_base_datos_sync, contenido_sql)
+        if es_ext_enc:
+            if not password_respaldo:
+                set_flash(request, "error", "Debes ingresar la contraseña del archivo cifrado .vetenc.")
+                return RedirectResponse(url="/admin/respaldos", status_code=303)
+            with open(ruta, "rb") as f:
+                raw_bytes = f.read()
+            ejecutadas, respaldo_previo = await asyncio.to_thread(
+                restaurar_respaldo_cifrado_sync, raw_bytes, password_respaldo
+            )
+        else:
+            with open(ruta, "r", encoding="utf-8-sig") as f:
+                contenido_sql = f.read()
+            ejecutadas, respaldo_previo = await asyncio.to_thread(restaurar_base_datos_sync, contenido_sql)
     except ValueError as exc:
         set_flash(request, "error", str(exc))
         return RedirectResponse(url="/admin/respaldos", status_code=303)
@@ -685,3 +865,315 @@ async def restaurar_respaldo_servidor(
         return RedirectResponse(url="/admin/respaldos", status_code=303)
 
     return _finalizar_restauracion_respuesta(request, user, f"respaldo del servidor '{nombre_archivo}'", ejecutadas, respaldo_previo)
+
+
+# =====================================================================
+# BÓVEDA DE CIFRADO ALTO (AES-256-GCM + SCRYPT)
+# =====================================================================
+
+@router.get("/boveda", response_class=HTMLResponse)
+def vista_boveda(request: Request):
+    user, redir = exigir_sesion_get(request, roles_permitidos=("SUPERADMIN",))
+    if redir:
+        return redir
+
+    msg, error = pop_flash(request)
+    boveda = obtener_estado_boveda(forzar_recarga=True)
+    return render_template(
+        request,
+        "admin_boveda.html",
+        {
+            "user": user,
+            "boveda": boveda,
+            "min_pass_len": BOVEDA_MIN_PASSWORD_LEN,
+            "msg": msg,
+            "error": error,
+        },
+    )
+
+
+@router.post("/boveda/activar", response_class=HTMLResponse)
+async def activar_boveda(
+    request: Request,
+    password_superadmin: str = Form(...),
+    clave_maestra: str = Form(...),
+    confirmar_clave: str = Form(...),
+    sellar_inmediatamente: int = Form(0),
+    crear_respaldo_cifrado: int = Form(0),
+    _csrf: None = Depends(verificar_csrf),
+):
+    user = exigir_sesion_accion(request, ("SUPERADMIN",))
+
+    if not _verificar_password_superadmin(user["id"], password_superadmin):
+        set_flash(request, "error", "Contraseña actual de SUPERADMIN incorrecta.")
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    if clave_maestra != confirmar_clave:
+        set_flash(request, "error", "La contraseña de cifrado alto y su confirmación no coinciden.")
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    try:
+        res = await asyncio.to_thread(
+            activar_boveda_sync,
+            clave_maestra,
+            user["nombre_completo"],
+            bool(sellar_inmediatamente == 1),
+            bool(crear_respaldo_cifrado == 1),
+        )
+    except (ValueError, BovedaError) as exc:
+        set_flash(request, "error", str(exc))
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+    except Exception as exc:
+        logger.exception("Error activando Bóveda de Cifrado Alto")
+        set_flash(request, "error", f"No se pudo activar el cifrado alto ({exc}).")
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    try:
+        with obtener_conexion() as conn:
+            with conn.cursor() as cursor:
+                estado_txt = "SELLADA (cerrada)" if res["sellada"] else "ABIERTA (clave en RAM)"
+                extra_bk = f" Respaldo cifrado previo: {res['respaldo_archivo']}." if res["respaldo_archivo"] else ""
+                registrar_auditoria(
+                    cursor,
+                    request,
+                    user,
+                    "BOVEDA_ACTIVAR",
+                    f"Activó Cifrado Alto AES-256-GCM+scrypt sobre {res['registros_cifrados']} registros. "
+                    f"Estado inicial: {estado_txt}.{extra_bk}",
+                )
+            conn.commit()
+    except Exception:
+        logger.exception("No se pudo auditar BOVEDA_ACTIVAR")
+
+    # Renderiza una única vez la página imprimible con el Código de Recuperación (nunca guardado en disco ni cookie)
+    return render_template(
+        request,
+        "admin_boveda_recovery.html",
+        {
+            "user": user,
+            "titulo_operacion": "Cifrado Alto Activado Correctamente",
+            "recovery_code": res["recovery_code"],
+            "registros_cifrados": res["registros_cifrados"],
+            "sellada": res["sellada"],
+            "respaldo_archivo": res["respaldo_archivo"],
+        },
+    )
+
+
+@router.post("/boveda/sellar")
+async def sellar_boveda(
+    request: Request,
+    _csrf: None = Depends(verificar_csrf),
+):
+    user = exigir_sesion_accion(request, ("SUPERADMIN",))
+
+    try:
+        await asyncio.to_thread(sellar_boveda_sync)
+    except BovedaError as exc:
+        set_flash(request, "error", str(exc))
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    try:
+        with obtener_conexion() as conn:
+            with conn.cursor() as cursor:
+                registrar_auditoria(
+                    cursor,
+                    request,
+                    user,
+                    "BOVEDA_SELLAR",
+                    "Cerró (selló) la Bóveda de Cifrado Alto: clave borrada de RAM y acceso clínico/caja bloqueado.",
+                )
+            conn.commit()
+    except Exception:
+        logger.exception("No se pudo auditar BOVEDA_SELLAR")
+
+    set_flash(
+        request,
+        "msg",
+        "🔒 Base de datos CERRADA (sellada). La clave fue borrada de la memoria RAM y ningún usuario Administrativo o Veterinario podrá operar hasta que la desbloquees.",
+    )
+    return RedirectResponse(url="/admin/boveda", status_code=303)
+
+
+@router.post("/boveda/desbloquear")
+async def desbloquear_boveda(
+    request: Request,
+    secreto_boveda: str = Form(...),
+    modo_desbloqueo: str = Form("password"),
+    _csrf: None = Depends(verificar_csrf),
+):
+    user = exigir_sesion_accion(request, ("SUPERADMIN",))
+    ip = obtener_ip(request)
+    if login_esta_bloqueado(ip, "__boveda__"):
+        set_flash(request, "error", "Demasiados intentos fallidos de desbloqueo. Espera 5 minutos antes de reintentar.")
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    usar_recovery = modo_desbloqueo == "recovery"
+    try:
+        await asyncio.to_thread(desbloquear_boveda_sync, secreto_boveda, usar_recovery)
+    except (BovedaClaveInvalidaError, BovedaError) as exc:
+        registrar_intento_fallido(ip, "__boveda__")
+        try:
+            with obtener_conexion() as conn:
+                with conn.cursor() as cursor:
+                    registrar_auditoria(
+                        cursor,
+                        request,
+                        user,
+                        "BOVEDA_DESBLOQUEAR_FALLO",
+                        f"Intento fallido al desbloquear Bóveda ({'Código de Recuperación' if usar_recovery else 'Contraseña Maestra'}).",
+                    )
+                conn.commit()
+        except Exception:
+            logger.exception("No se pudo auditar fallo de desbloqueo")
+        set_flash(request, "error", str(exc))
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    limpiar_intentos_usuario(ip, "__boveda__")
+    try:
+        with obtener_conexion() as conn:
+            with conn.cursor() as cursor:
+                registrar_auditoria(
+                    cursor,
+                    request,
+                    user,
+                    "BOVEDA_DESBLOQUEAR",
+                    f"Desbloqueó (abrió) la Bóveda de Cifrado Alto mediante {'Código de Recuperación' if usar_recovery else 'Contraseña Maestra'}.",
+                )
+            conn.commit()
+    except Exception:
+        logger.exception("No se pudo auditar BOVEDA_DESBLOQUEAR")
+
+    if usar_recovery:
+        set_flash(
+            request,
+            "msg",
+            "🔓 Bóveda desbloqueada usando el Código de Recuperación. Se recomienda establecer una nueva Contraseña Maestra ahora en la sección 'Cambiar Contraseña de Cifrado'.",
+        )
+    else:
+        set_flash(
+            request,
+            "msg",
+            "🔓 Base de datos ABIERTA y operativa (clave cargada únicamente en RAM). Recepción y Veterinarios ya pueden trabajar.",
+        )
+    return RedirectResponse(url="/admin/boveda", status_code=303)
+
+
+@router.post("/boveda/cambiar-clave", response_class=HTMLResponse)
+async def cambiar_clave_boveda(
+    request: Request,
+    password_superadmin: str = Form(...),
+    secreto_actual: str = Form(...),
+    modo_actual: str = Form("password"),
+    nueva_clave: str = Form(...),
+    confirmar_nueva_clave: str = Form(...),
+    rotar_recovery: int = Form(0),
+    _csrf: None = Depends(verificar_csrf),
+):
+    user = exigir_sesion_accion(request, ("SUPERADMIN",))
+
+    if not _verificar_password_superadmin(user["id"], password_superadmin):
+        set_flash(request, "error", "Contraseña actual de SUPERADMIN incorrecta.")
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    if nueva_clave != confirmar_nueva_clave:
+        set_flash(request, "error", "La nueva contraseña de cifrado y su confirmación no coinciden.")
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    usar_recovery = modo_actual == "recovery"
+    quiere_rotar_rec = rotar_recovery == 1
+    try:
+        nuevo_recovery = await asyncio.to_thread(
+            cambiar_clave_boveda_sync,
+            secreto_actual,
+            nueva_clave,
+            usar_recovery,
+            quiere_rotar_rec,
+        )
+    except (ValueError, BovedaClaveInvalidaError, BovedaError) as exc:
+        set_flash(request, "error", str(exc))
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    try:
+        with obtener_conexion() as conn:
+            with conn.cursor() as cursor:
+                registrar_auditoria(
+                    cursor,
+                    request,
+                    user,
+                    "BOVEDA_CAMBIAR_CLAVE",
+                    f"Cambió la contraseña maestra de la Bóveda (verificada con {'Código de Recuperación' if usar_recovery else 'Clave actual'}"
+                    f"{', rotó Código de Recuperación' if quiere_rotar_rec else ''}).",
+                )
+            conn.commit()
+    except Exception:
+        logger.exception("No se pudo auditar BOVEDA_CAMBIAR_CLAVE")
+
+    if nuevo_recovery:
+        return render_template(
+            request,
+            "admin_boveda_recovery.html",
+            {
+                "user": user,
+                "titulo_operacion": "Contraseña Maestra y Código de Recuperación Actualizados",
+                "recovery_code": nuevo_recovery,
+                "registros_cifrados": None,
+                "sellada": not boveda_esta_abierta(),
+                "respaldo_archivo": None,
+            },
+        )
+
+    set_flash(request, "msg", "Contraseña maestra de la Bóveda actualizada correctamente (rotación instantánea de clave).")
+    return RedirectResponse(url="/admin/boveda", status_code=303)
+
+
+@router.post("/boveda/desactivar")
+async def desactivar_boveda(
+    request: Request,
+    password_superadmin: str = Form(...),
+    secreto_boveda: str = Form(...),
+    modo_desactivar: str = Form("password"),
+    confirmar_desactivar: str = Form(""),
+    _csrf: None = Depends(verificar_csrf),
+):
+    user = exigir_sesion_accion(request, ("SUPERADMIN",))
+
+    if confirmar_desactivar != "1":
+        set_flash(request, "error", "Debes marcar la casilla de confirmación para descifrar toda la base de datos.")
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    if not _verificar_password_superadmin(user["id"], password_superadmin):
+        set_flash(request, "error", "Contraseña actual de SUPERADMIN incorrecta.")
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    usar_recovery = modo_desactivar == "recovery"
+    try:
+        descifrados = await asyncio.to_thread(desactivar_boveda_sync, secreto_boveda, usar_recovery)
+    except (BovedaClaveInvalidaError, BovedaError) as exc:
+        set_flash(request, "error", str(exc))
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+    except Exception as exc:
+        logger.exception("Error desactivando Bóveda de Cifrado Alto")
+        set_flash(request, "error", f"No se pudo desactivar el cifrado ({exc}).")
+        return RedirectResponse(url="/admin/boveda", status_code=303)
+
+    try:
+        with obtener_conexion() as conn:
+            with conn.cursor() as cursor:
+                registrar_auditoria(
+                    cursor,
+                    request,
+                    user,
+                    "BOVEDA_DESACTIVAR",
+                    f"Desactivó el Cifrado Alto y descifró {descifrados} registros en MariaDB.",
+                )
+            conn.commit()
+    except Exception:
+        logger.exception("No se pudo auditar BOVEDA_DESACTIVAR")
+
+    set_flash(
+        request,
+        "msg",
+        f"Cifrado Alto desactivado correctamente ({descifrados} registros restaurados a texto plano en MariaDB).",
+    )
+    return RedirectResponse(url="/admin/boveda", status_code=303)

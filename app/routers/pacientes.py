@@ -21,6 +21,13 @@ from app.security import (
     set_flash,
     verificar_csrf,
 )
+from app.services.boveda import (
+    boveda_activa,
+    cedula_para_indice,
+    cifrar_campo,
+    descifrar_campo,
+    descifrar_fila,
+)
 from app.services.planes import (
     CERO,
     calcular_cobro_plan,
@@ -45,21 +52,60 @@ def _calcular_resumen_admin(cursor, hoy_fecha: date, tarifas: dict) -> dict:
     if cacheado is not None:
         return cacheado
 
-    cursor.execute(
-        """SELECT pr.id,
-                  MIN(p.id) AS paciente_id,
-                  GROUP_CONCAT(p.nombre ORDER BY p.id ASC SEPARATOR ', ') AS mascota,
-                  pr.nombre_completo AS dueno,
-                  pr.telefono,
-                  pr.tipo_cliente,
-                  pr.fecha_ultimo_pago,
-                  pr.fecha_alta_socio,
-                  pr.sin_carencia
-           FROM propietarios pr
-           INNER JOIN pacientes p ON p.propietario_id = pr.id
-           GROUP BY pr.id, pr.nombre_completo, pr.telefono, pr.tipo_cliente,
-                    pr.fecha_ultimo_pago, pr.fecha_alta_socio, pr.sin_carencia"""
-    )
+    if boveda_activa():
+        cursor.execute(
+            """SELECT pr.id,
+                      p.id AS paciente_id,
+                      p.nombre AS mascota_nombre,
+                      pr.nombre_completo AS dueno,
+                      pr.telefono,
+                      pr.tipo_cliente,
+                      pr.fecha_ultimo_pago,
+                      pr.fecha_alta_socio,
+                      pr.sin_carencia
+               FROM propietarios pr
+               INNER JOIN pacientes p ON p.propietario_id = pr.id
+               ORDER BY pr.id ASC, p.id ASC"""
+        )
+        agrupados: dict[int, dict] = {}
+        for row in cursor.fetchall():
+            pid = row["id"]
+            mascota_dec = descifrar_campo(row["mascota_nombre"]) or ""
+            if pid not in agrupados:
+                agrupados[pid] = {
+                    "id": pid,
+                    "paciente_id": row["paciente_id"],
+                    "mascotas_lista": [mascota_dec],
+                    "dueno": descifrar_campo(row["dueno"]) or "",
+                    "telefono": descifrar_campo(row["telefono"]) or "",
+                    "tipo_cliente": row["tipo_cliente"],
+                    "fecha_ultimo_pago": row["fecha_ultimo_pago"],
+                    "fecha_alta_socio": row["fecha_alta_socio"],
+                    "sin_carencia": row["sin_carencia"],
+                }
+            else:
+                agrupados[pid]["mascotas_lista"].append(mascota_dec)
+        filas_prop = [
+            {**datos, "mascota": ", ".join(datos["mascotas_lista"])}
+            for datos in agrupados.values()
+        ]
+    else:
+        cursor.execute(
+            """SELECT pr.id,
+                      MIN(p.id) AS paciente_id,
+                      GROUP_CONCAT(p.nombre ORDER BY p.id ASC SEPARATOR ', ') AS mascota,
+                      pr.nombre_completo AS dueno,
+                      pr.telefono,
+                      pr.tipo_cliente,
+                      pr.fecha_ultimo_pago,
+                      pr.fecha_alta_socio,
+                      pr.sin_carencia
+               FROM propietarios pr
+               INNER JOIN pacientes p ON p.propietario_id = pr.id
+               GROUP BY pr.id, pr.nombre_completo, pr.telefono, pr.tipo_cliente,
+                        pr.fecha_ultimo_pago, pr.fecha_alta_socio, pr.sin_carencia"""
+        )
+        filas_prop = cursor.fetchall()
 
     socios_vigentes = CERO
     socios_vencidos = CERO
@@ -69,7 +115,7 @@ def _calcular_resumen_admin(cursor, hoy_fecha: date, tarifas: dict) -> dict:
     cant_bajas = 0
     para_avisar = []
 
-    for prop in cursor.fetchall():
+    for prop in filas_prop:
         plan = calcular_estado_plan(
             prop["tipo_cliente"],
             prop["fecha_ultimo_pago"],
@@ -148,8 +194,9 @@ def inicio(request: Request, q: str = "", tipo: str = "", estado: str = "", page
     tipo_filtro = tipo if (user["rol"] == "ADMIN" and tipo in tipos_filtro_validos) else ""
     estado_filtro = estado if (user["rol"] == "ADMIN" and estado in estados_filtro_validos) else ""
 
+    cifrado_activo = boveda_activa()
     condiciones, parametros = [], []
-    if termino:
+    if termino and not cifrado_activo:
         like = f"%{termino}%"
         if termino_norm:
             like_norm = f"%{termino_norm}%"
@@ -175,11 +222,29 @@ def inicio(request: Request, q: str = "", tipo: str = "", estado: str = "", page
     resumen_admin = None
     total_resultados = 0
     total_paginas = 1
+    termino_low = termino.lower()
+
+    def _coincide_busqueda_descifrada(p: dict) -> bool:
+        if not termino_low:
+            return True
+        if (
+            termino_low in str(p.get("nombre") or "").lower()
+            or termino_low in str(p.get("dueno") or "").lower()
+            or termino_low in str(p.get("cedula") or "").lower()
+            or termino_low in str(p.get("telefono") or "").lower()
+        ):
+            return True
+        if termino_norm and termino_norm in normalizar_cedula(str(p.get("cedula") or "")):
+            return True
+        return False
+
+    campos_listado = ("nombre", "especie", "raza", "dueno", "cedula", "telefono")
+    filtrar_en_python = bool(estado_filtro or (cifrado_activo and termino))
 
     with obtener_conexion() as conn:
         with conn.cursor() as cursor:
             if user["rol"] == "ADMIN":
-                if estado_filtro:
+                if filtrar_en_python:
                     # Evaluamos todos los candidatos sin tope arbitrario de 500 y paginamos el resultado exacto
                     cursor.execute(
                         f"""SELECT p.id, p.nombre, p.especie, p.raza, pr.nombre_completo AS dueno, pr.cedula, pr.telefono,
@@ -190,6 +255,10 @@ def inicio(request: Request, q: str = "", tipo: str = "", estado: str = "", page
                     )
                     filtrados = []
                     for p in cursor.fetchall():
+                        if cifrado_activo:
+                            descifrar_fila(p, campos_listado)
+                            if not _coincide_busqueda_descifrada(p):
+                                continue
                         plan = calcular_estado_plan(
                             p["tipo_cliente"],
                             p["fecha_ultimo_pago"],
@@ -198,11 +267,12 @@ def inicio(request: Request, q: str = "", tipo: str = "", estado: str = "", page
                             sin_carencia=bool(p.get("sin_carencia")),
                             tarifas=tarifas,
                         )
-                        if estado_filtro == "CARENCIA":
-                            if not plan["en_carencia"]:
+                        if estado_filtro:
+                            if estado_filtro == "CARENCIA":
+                                if not plan["en_carencia"]:
+                                    continue
+                            elif plan["estado"] != estado_filtro:
                                 continue
-                        elif plan["estado"] != estado_filtro:
-                            continue
                         p["plan"] = plan
                         p["tarifa"] = plan["tarifa"]
                         p["saldo_pendiente"] = plan["saldo_pendiente"]
@@ -235,6 +305,8 @@ def inicio(request: Request, q: str = "", tipo: str = "", estado: str = "", page
                     )
                     pacientes = []
                     for p in cursor.fetchall():
+                        if cifrado_activo:
+                            descifrar_fila(p, campos_listado)
                         plan = calcular_estado_plan(
                             p["tipo_cliente"],
                             p["fecha_ultimo_pago"],
@@ -251,46 +323,87 @@ def inicio(request: Request, q: str = "", tipo: str = "", estado: str = "", page
 
                 resumen_admin = _calcular_resumen_admin(cursor, hoy_fecha, tarifas)
             else:
-                cursor.execute(
-                    f"""SELECT COUNT(*) AS total
-                        FROM pacientes p INNER JOIN propietarios pr ON p.propietario_id = pr.id
-                        {where_sql}""",
-                    tuple(parametros),
-                )
-                total_resultados = int(cursor.fetchone()["total"])
-                total_paginas = max(1, math.ceil(total_resultados / per_page))
-                pagina = min(pagina, total_paginas)
-                offset = (pagina - 1) * per_page
+                if cifrado_activo and termino:
+                    cursor.execute(
+                        f"""SELECT p.id, p.nombre, p.especie, p.raza, pr.nombre_completo AS dueno, pr.cedula, pr.telefono,
+                                   pr.tipo_cliente, pr.fecha_ultimo_pago, pr.fecha_alta_socio, pr.sin_carencia
+                            FROM pacientes p INNER JOIN propietarios pr ON p.propietario_id = pr.id
+                            {where_sql} ORDER BY p.id DESC""",
+                        tuple(parametros),
+                    )
+                    filtrados_vet = []
+                    for p in cursor.fetchall():
+                        descifrar_fila(p, campos_listado)
+                        if not _coincide_busqueda_descifrada(p):
+                            continue
+                        plan_vet = calcular_estado_plan(
+                            p["tipo_cliente"],
+                            p["fecha_ultimo_pago"],
+                            hoy=hoy_fecha,
+                            fecha_alta_socio=p.get("fecha_alta_socio"),
+                            sin_carencia=bool(p.get("sin_carencia")),
+                            tarifas=tarifas,
+                        )
+                        filtrados_vet.append(
+                            {
+                                "id": p["id"],
+                                "nombre": p["nombre"],
+                                "especie": p["especie"],
+                                "raza": p["raza"],
+                                "dueno": p["dueno"],
+                                "cedula": p["cedula"],
+                                "telefono": p["telefono"],
+                                "prioridad_urgencia": bool(plan_vet["prioridad_urgencia"]),
+                            }
+                        )
+                    total_resultados = len(filtrados_vet)
+                    total_paginas = max(1, math.ceil(total_resultados / per_page))
+                    pagina = min(pagina, total_paginas)
+                    offset = (pagina - 1) * per_page
+                    pacientes = filtrados_vet[offset : offset + per_page]
+                else:
+                    cursor.execute(
+                        f"""SELECT COUNT(*) AS total
+                            FROM pacientes p INNER JOIN propietarios pr ON p.propietario_id = pr.id
+                            {where_sql}""",
+                        tuple(parametros),
+                    )
+                    total_resultados = int(cursor.fetchone()["total"])
+                    total_paginas = max(1, math.ceil(total_resultados / per_page))
+                    pagina = min(pagina, total_paginas)
+                    offset = (pagina - 1) * per_page
 
-                cursor.execute(
-                    f"""SELECT p.id, p.nombre, p.especie, p.raza, pr.nombre_completo AS dueno, pr.cedula, pr.telefono,
-                               pr.tipo_cliente, pr.fecha_ultimo_pago, pr.fecha_alta_socio, pr.sin_carencia
-                        FROM pacientes p INNER JOIN propietarios pr ON p.propietario_id = pr.id
-                        {where_sql} ORDER BY p.id DESC LIMIT %s OFFSET %s""",
-                    tuple(parametros) + (per_page, offset),
-                )
-                pacientes = []
-                for p in cursor.fetchall():
-                    plan_vet = calcular_estado_plan(
-                        p["tipo_cliente"],
-                        p["fecha_ultimo_pago"],
-                        hoy=hoy_fecha,
-                        fecha_alta_socio=p.get("fecha_alta_socio"),
-                        sin_carencia=bool(p.get("sin_carencia")),
-                        tarifas=tarifas,
+                    cursor.execute(
+                        f"""SELECT p.id, p.nombre, p.especie, p.raza, pr.nombre_completo AS dueno, pr.cedula, pr.telefono,
+                                   pr.tipo_cliente, pr.fecha_ultimo_pago, pr.fecha_alta_socio, pr.sin_carencia
+                            FROM pacientes p INNER JOIN propietarios pr ON p.propietario_id = pr.id
+                            {where_sql} ORDER BY p.id DESC LIMIT %s OFFSET %s""",
+                        tuple(parametros) + (per_page, offset),
                     )
-                    pacientes.append(
-                        {
-                            "id": p["id"],
-                            "nombre": p["nombre"],
-                            "especie": p["especie"],
-                            "raza": p["raza"],
-                            "dueno": p["dueno"],
-                            "cedula": p["cedula"],
-                            "telefono": p["telefono"],
-                            "prioridad_urgencia": bool(plan_vet["prioridad_urgencia"]),
-                        }
-                    )
+                    pacientes = []
+                    for p in cursor.fetchall():
+                        if cifrado_activo:
+                            descifrar_fila(p, campos_listado)
+                        plan_vet = calcular_estado_plan(
+                            p["tipo_cliente"],
+                            p["fecha_ultimo_pago"],
+                            hoy=hoy_fecha,
+                            fecha_alta_socio=p.get("fecha_alta_socio"),
+                            sin_carencia=bool(p.get("sin_carencia")),
+                            tarifas=tarifas,
+                        )
+                        pacientes.append(
+                            {
+                                "id": p["id"],
+                                "nombre": p["nombre"],
+                                "especie": p["especie"],
+                                "raza": p["raza"],
+                                "dueno": p["dueno"],
+                                "cedula": p["cedula"],
+                                "telefono": p["telefono"],
+                                "prioridad_urgencia": bool(plan_vet["prioridad_urgencia"]),
+                            }
+                        )
 
     return render_template(
         request,
@@ -351,16 +464,32 @@ def crear_paciente(
 
     mantener_plan = False
     plan_conservado_nombre = ""
+    cedula_idx = cedula_para_indice(cedula_norm)
+    dueno_db = cifrar_campo(dueno_limpio)
+    cedula_db = cifrar_campo(cedula_limpia)
+    tel_db = cifrar_campo(tel_limpio)
+    nombre_db = cifrar_campo(nombre_limpio)
+    especie_db = cifrar_campo(especie_limpia)
+    raza_db = cifrar_campo(raza_limpia)
 
     with obtener_conexion() as conn:
         with conn.cursor() as cursor:
-            cursor.execute(
-                """SELECT id, nombre_completo, tipo_cliente, fecha_ultimo_pago, fecha_alta_socio, sin_carencia
-                   FROM propietarios
-                   WHERE cedula_normalizada = %s OR cedula = %s
-                   LIMIT 1""",
-                (cedula_norm, cedula_limpia),
-            )
+            if boveda_activa():
+                cursor.execute(
+                    """SELECT id, nombre_completo, tipo_cliente, fecha_ultimo_pago, fecha_alta_socio, sin_carencia
+                       FROM propietarios
+                       WHERE cedula_normalizada = %s
+                       LIMIT 1""",
+                    (cedula_idx,),
+                )
+            else:
+                cursor.execute(
+                    """SELECT id, nombre_completo, tipo_cliente, fecha_ultimo_pago, fecha_alta_socio, sin_carencia
+                       FROM propietarios
+                       WHERE cedula_normalizada = %s OR cedula = %s
+                       LIMIT 1""",
+                    (cedula_norm, cedula_limpia),
+                )
             existente = cursor.fetchone()
 
             if existente:
@@ -374,10 +503,10 @@ def crear_paciente(
                                tipo_cliente = %s, fecha_ultimo_pago = %s, fecha_alta_socio = %s, sin_carencia = %s
                            WHERE id = %s""",
                         (
-                            dueno_limpio,
-                            cedula_limpia,
-                            cedula_norm,
-                            tel_limpio,
+                            dueno_db,
+                            cedula_db,
+                            cedula_idx,
+                            tel_db,
                             tipo_valido,
                             fecha_ultimo_pago,
                             alta_final,
@@ -401,7 +530,7 @@ def crear_paciente(
                            SET nombre_completo = %s, telefono = %s,
                                cedula_normalizada = COALESCE(NULLIF(cedula_normalizada, ''), %s)
                            WHERE id = %s""",
-                        (dueno_limpio, tel_limpio, cedula_norm, propietario_id),
+                        (dueno_db, tel_db, cedula_idx, propietario_id),
                     )
             else:
                 cursor.execute(
@@ -410,10 +539,10 @@ def crear_paciente(
                         fecha_ultimo_pago, fecha_alta_socio, sin_carencia)
                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
                     (
-                        dueno_limpio,
-                        cedula_limpia,
-                        cedula_norm,
-                        tel_limpio,
+                        dueno_db,
+                        cedula_db,
+                        cedula_idx,
+                        tel_db,
                         tipo_valido,
                         fecha_ultimo_pago,
                         fecha_alta_socio,
@@ -424,7 +553,7 @@ def crear_paciente(
 
             cursor.execute(
                 "INSERT INTO pacientes (propietario_id, nombre, especie, raza, alergias_notas) VALUES (%s, %s, %s, %s, '')",
-                (propietario_id, nombre_limpio, especie_limpia, raza_limpia),
+                (propietario_id, nombre_db, especie_db, raza_db),
             )
             paciente_id = cursor.lastrowid
 
@@ -467,7 +596,7 @@ def crear_paciente(
                         cobro["descuento_monto"],
                         cobro["monto_total"],
                         user["nombre_completo"],
-                        detalle_pago[:255],
+                        cifrar_campo(detalle_pago[:255]),
                     ),
                 )
                 registrar_auditoria(
@@ -520,10 +649,16 @@ def agregar_mascota_propietario_existente(
             prop = cursor.fetchone()
             if not prop:
                 raise HTTPException(status_code=404, detail="Propietario no encontrado.")
+            descifrar_fila(prop, ("nombre_completo", "cedula"))
 
             cursor.execute(
                 "INSERT INTO pacientes (propietario_id, nombre, especie, raza, alergias_notas) VALUES (%s, %s, %s, %s, '')",
-                (propietario_id, nombre_limpio, especie_limpia, raza_limpia),
+                (
+                    propietario_id,
+                    cifrar_campo(nombre_limpio),
+                    cifrar_campo(especie_limpia),
+                    cifrar_campo(raza_limpia),
+                ),
             )
             nueva_mascota_id = cursor.lastrowid
             registrar_auditoria(
@@ -566,6 +701,7 @@ def editar_paciente(
         set_flash(request, "error", "La C.I. debe contener al menos 6 caracteres alfanuméricos válidos.")
         return RedirectResponse(url=f"/paciente/{paciente_id}", status_code=303)
 
+    cedula_idx = cedula_para_indice(cedula_norm)
     try:
         with obtener_conexion() as conn:
             with conn.cursor() as cursor:
@@ -575,13 +711,21 @@ def editar_paciente(
                     raise HTTPException(status_code=404, detail="Paciente no encontrado.")
                 propietario_id = fila["propietario_id"]
 
-                cursor.execute(
-                    """SELECT id, nombre_completo FROM propietarios
-                       WHERE (cedula_normalizada = %s OR cedula = %s) AND id != %s LIMIT 1""",
-                    (cedula_norm, cedula_limpia, propietario_id),
-                )
+                if boveda_activa():
+                    cursor.execute(
+                        """SELECT id, nombre_completo FROM propietarios
+                           WHERE cedula_normalizada = %s AND id != %s LIMIT 1""",
+                        (cedula_idx, propietario_id),
+                    )
+                else:
+                    cursor.execute(
+                        """SELECT id, nombre_completo FROM propietarios
+                           WHERE (cedula_normalizada = %s OR cedula = %s) AND id != %s LIMIT 1""",
+                        (cedula_norm, cedula_limpia, propietario_id),
+                    )
                 duplicado = cursor.fetchone()
                 if duplicado:
+                    descifrar_fila(duplicado, ("nombre_completo",))
                     set_flash(
                         request,
                         "error",
@@ -593,11 +737,22 @@ def editar_paciente(
                     """UPDATE propietarios
                        SET nombre_completo = %s, cedula = %s, cedula_normalizada = %s, telefono = %s
                        WHERE id = %s""",
-                    (dueno_nombre.strip(), cedula_limpia, cedula_norm, dueno_telefono.strip(), propietario_id),
+                    (
+                        cifrar_campo(dueno_nombre.strip()),
+                        cifrar_campo(cedula_limpia),
+                        cedula_idx,
+                        cifrar_campo(dueno_telefono.strip()),
+                        propietario_id,
+                    ),
                 )
                 cursor.execute(
                     "UPDATE pacientes SET nombre = %s, especie = %s, raza = %s WHERE id = %s",
-                    (nombre.strip(), especie.strip(), raza.strip() or "Mestizo", paciente_id),
+                    (
+                        cifrar_campo(nombre.strip()),
+                        cifrar_campo(especie.strip()),
+                        cifrar_campo(raza.strip() or "Mestizo"),
+                        paciente_id,
+                    ),
                 )
                 registrar_auditoria(
                     cursor,
@@ -646,6 +801,7 @@ def ver_paciente(request: Request, paciente_id: int, ver_todo: int = 0):
                 paciente = cursor.fetchone()
                 if not paciente:
                     raise HTTPException(status_code=404, detail="Paciente no encontrado")
+                descifrar_fila(paciente, ("nombre", "especie", "raza", "dueno", "cedula", "telefono"))
                 plan_info = calcular_estado_plan(
                     paciente["tipo_cliente"],
                     paciente["fecha_ultimo_pago"],
@@ -661,7 +817,7 @@ def ver_paciente(request: Request, paciente_id: int, ver_todo: int = 0):
                     "SELECT id, nombre, especie FROM pacientes WHERE propietario_id = %s AND id != %s ORDER BY id ASC",
                     (paciente["propietario_id"], paciente_id),
                 )
-                otras_mascotas = cursor.fetchall()
+                otras_mascotas = [descifrar_fila(m, ("nombre", "especie")) for m in cursor.fetchall()]
 
                 historias = []
                 cursor.execute(
@@ -673,6 +829,7 @@ def ver_paciente(request: Request, paciente_id: int, ver_todo: int = 0):
                 )
                 suministros = cursor.fetchall()
                 for s in suministros:
+                    descifrar_fila(s, ("medicamento", "cantidad"))
                     pct_item, etiq_item = obtener_descuento_por_rubro(plan_info, s["tipo"], tarifas=tarifas)
                     s["desc_pct_aplicable"] = pct_item
                     s["desc_etiqueta"] = etiq_item
@@ -683,7 +840,7 @@ def ver_paciente(request: Request, paciente_id: int, ver_todo: int = 0):
                        LIMIT 30""",
                     (paciente["propietario_id"],),
                 )
-                pagos_planes = cursor.fetchall()
+                pagos_planes = [descifrar_fila(pp, ("detalle",)) for pp in cursor.fetchall()]
             else:
                 cursor.execute(
                     """SELECT p.id, p.propietario_id, p.nombre, p.especie, p.raza, p.alergias_notas,
@@ -696,6 +853,7 @@ def ver_paciente(request: Request, paciente_id: int, ver_todo: int = 0):
                 fila_vet = cursor.fetchone()
                 if not fila_vet:
                     raise HTTPException(status_code=404, detail="Paciente no encontrado")
+                descifrar_fila(fila_vet, ("nombre", "especie", "raza", "alergias_notas", "dueno", "cedula", "telefono"))
                 plan_vet = calcular_estado_plan(
                     fila_vet["tipo_cliente"],
                     fila_vet["fecha_ultimo_pago"],
@@ -709,7 +867,7 @@ def ver_paciente(request: Request, paciente_id: int, ver_todo: int = 0):
                     "nombre": fila_vet["nombre"],
                     "especie": fila_vet["especie"],
                     "raza": fila_vet["raza"],
-                    "alergias_notas": fila_vet["alergias_notas"],
+                    "alergias_notas": fila_vet["alergias_notas"] or "",
                     "dueno": fila_vet["dueno"],
                     "cedula": fila_vet["cedula"],
                     "telefono": fila_vet["telefono"],
@@ -727,7 +885,10 @@ def ver_paciente(request: Request, paciente_id: int, ver_todo: int = 0):
                            ORDER BY fecha_consulta DESC, id DESC""",
                         (paciente_id,),
                     )
-                historias = cursor.fetchall()
+                historias = [
+                    descifrar_fila(h, ("motivo", "diagnostico", "tratamiento", "alimento_racion"))
+                    for h in cursor.fetchall()
+                ]
                 cursor.execute(
                     """SELECT id, paciente_id, tipo, medicamento, cantidad, veterinario_nombre, fecha_suministro, estado
                        FROM suministros_medicamentos
@@ -736,7 +897,7 @@ def ver_paciente(request: Request, paciente_id: int, ver_todo: int = 0):
                        LIMIT 10""",
                     (paciente_id,),
                 )
-                suministros = cursor.fetchall()
+                suministros = [descifrar_fila(s, ("medicamento", "cantidad")) for s in cursor.fetchall()]
 
     return render_template(
         request,

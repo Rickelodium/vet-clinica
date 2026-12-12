@@ -11,6 +11,7 @@ import pytest
 # Configurar SECRET_KEY segura de prueba antes de importar la app
 os.environ.setdefault("SECRET_KEY", "test-secret-key-muy-larga-y-segura-para-pytest-vetslan-1234567890")
 os.environ.setdefault("ENABLE_BACKUP_SCHEDULER", "false")
+os.environ.setdefault("VETSLAN_SCRYPT_N", "1024")
 
 
 class FakeCursor:
@@ -75,8 +76,11 @@ def make_fake_conn_ctx(cursor: FakeCursor):
 
 @pytest.fixture(autouse=True)
 def limpiar_caches():
+    from app.services.boveda import resetear_estado_prueba
     from app.services.tarifas import invalidar_cache_tarifas
 
     invalidar_cache_tarifas()
+    resetear_estado_prueba(cache_inactiva=True)
     yield
     invalidar_cache_tarifas()
+    resetear_estado_prueba(cache_inactiva=True)

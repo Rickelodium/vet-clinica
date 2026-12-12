@@ -1,4 +1,4 @@
-"""Punto de entrada principal de VetsLAN (arquitectura modular v1.5.1)."""
+"""Punto de entrada principal de VetsLAN (arquitectura modular v1.5.2 con Bóveda de Cifrado Alto)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -23,12 +24,19 @@ from app.config import (
 )
 from app.db import _db_pool, inicializar_base_datos
 from app.routers import admin, auth, caja, clinica, pacientes
+from app.security import render_template, usuario_actual
+from app.services.boveda import (
+    BovedaSelladaError,
+    obtener_estado_boveda,
+    sincronizar_estado_boveda_inicio,
+)
 from app.services.respaldos import tarea_respaldos_programados
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     inicializar_base_datos()
+    sincronizar_estado_boveda_inicio()
     tarea = None
     if backup_scheduler_enabled():
         tarea = asyncio.create_task(tarea_respaldos_programados())
@@ -99,6 +107,25 @@ def crear_app() -> FastAPI:
         if https_only:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return response
+
+    @application.exception_handler(BovedaSelladaError)
+    async def manejar_boveda_sellada(request: Request, exc: BovedaSelladaError):
+        if request.method == "GET":
+            user = None
+            try:
+                user = usuario_actual(request)
+            except Exception:
+                user = None
+            return render_template(
+                request,
+                "boveda_sellada.html",
+                {"user": user, "boveda": obtener_estado_boveda()},
+                status_code=503,
+            )
+        return JSONResponse(
+            status_code=503,
+            content={"detail": str(exc) or "Base de datos cerrada con Cifrado Alto."},
+        )
 
     application.include_router(auth.router)
     application.include_router(pacientes.router)

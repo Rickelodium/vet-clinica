@@ -14,8 +14,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("vetslan")
 
-APP_VERSION = "1.5.1"
-ASSET_VERSION = "1.5.1"
+APP_VERSION = "1.5.2"
+ASSET_VERSION = "1.5.2"
 
 BASE_DIR = Path(__file__).resolve().parent        # .../app
 PROJECT_DIR = BASE_DIR.parent                      # raíz del proyecto
@@ -23,8 +23,15 @@ SCHEMA_FILE = PROJECT_DIR / "db" / "schema.sql"
 ALEMBIC_INI = PROJECT_DIR / "alembic.ini"
 
 BACKUP_DIR = os.getenv("BACKUP_DIR", "/app/backups")
-MAX_RESTORE_BYTES = 50 * 1024 * 1024  # 50 MB máximo para subir archivo .sql
+MAX_RESTORE_BYTES = 50 * 1024 * 1024  # 50 MB máximo para subir archivo .sql o .vetenc
 SECRET_KEY_PLACEHOLDER = "clave-temporal-cambiar-en-env"
+BOVEDA_PREFIJO = "ENCv1:"
+BLIND_INDEX_PREFIJO = "BIv1:"
+VETENC_MAGIC = b"VETSENC1"
+BOVEDA_MIN_PASSWORD_LEN = 8
+BOVEDA_SCRYPT_N = int(os.getenv("VETSLAN_SCRYPT_N", "65536"))
+BOVEDA_SCRYPT_R = 8
+BOVEDA_SCRYPT_P = 1
 
 # Valores por defecto de tarifas (usados como semilla inicial en `config_tarifas`)
 TARIFAS_POR_DEFECTO: dict[str, Decimal | int] = {

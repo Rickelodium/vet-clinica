@@ -10,6 +10,7 @@
         <div><strong>{{ user.nombre_completo }}</strong> (SUPERADMIN)</div>
         <div class="topbar-actions">
             <a href="/admin/usuarios" class="topbar-link">← Volver a Usuarios</a>
+            <a href="/admin/boveda" class="btn-topbar-sec">🔐 Cifrado Alto</a>
             <form method="post" action="/logout" class="m-0">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit">Cerrar sesión</button>
@@ -23,7 +24,30 @@
 
     <div class="card">
         <h3>1. Respaldo Manual Inmediato</h3>
-        <p class="help">Descarga una copia completa y consistente de toda la base de datos en formato <code>.sql</code> ahora mismo.</p>
+        <div class="grid">
+            <div>
+                <p class="help"><strong>Respaldo Cifrado Alto (<code>.vetenc</code> — Recomendado):</strong> comprime y cifra toda la base con <strong>AES-256-GCM + scrypt</strong> usando la contraseña que elijas ahora.</p>
+                <form method="post" action="/admin/respaldos/descargar-cifrado">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <div class="grid">
+                        <div class="field">
+                            <label for="clave_respaldo">Contraseña del respaldo *</label>
+                            <input id="clave_respaldo" type="password" name="clave_respaldo" minlength="{{ min_pass_len }}" maxlength="256" placeholder="Mínimo {{ min_pass_len }} caracteres" autocomplete="new-password" required>
+                        </div>
+                        <div class="field">
+                            <label for="confirmar_clave_respaldo">Repetir contraseña *</label>
+                            <input id="confirmar_clave_respaldo" type="password" name="confirmar_clave_respaldo" minlength="{{ min_pass_len }}" maxlength="256" autocomplete="new-password" required>
+                        </div>
+                    </div>
+                    <div class="row mt-sm">
+                        <button type="submit" class="btn-boveda-oro">🔐 Descargar Cifrado (.vetenc)</button>
+                        <button type="submit" formaction="/admin/respaldos/guardar-cifrado" class="btn-secundario">💾 Guardar .vetenc en Servidor</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <hr class="sep-card">
+        <p class="help"><strong>Respaldo SQL estándar (<code>.sql</code>):</strong> descarga un volcado SQL plano{% if boveda and boveda.activa %} (nota: los campos sensibles ya viajan cifrados por la Bóveda activa){% endif %}.</p>
         <form method="post" action="/admin/respaldos/descargar-ahora" class="m-0">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button type="submit" class="btn-verde">⬇ Descargar Base de Datos (.sql)</button>
@@ -31,23 +55,28 @@
     </div>
 
     <div class="card">
-        <h3>2. Recuperar / Subir Base de Datos (.sql)</h3>
+        <h3>2. Recuperar / Subir Base de Datos (.sql o .vetenc)</h3>
         <div class="aviso-restaurar">
-            <strong>Atención:</strong> Al restaurar un archivo <code>.sql</code>, los datos actuales serán reemplazados por los del respaldo seleccionado.<br>
-            Por seguridad, el sistema guardará <strong>automáticamente una copia preventiva</strong> del estado actual en el servidor (<code>respaldo_pre_restauracion_*.sql</code>), intentará <strong>revertir automáticamente</strong> desde esa copia si ocurriera un fallo parcial, y aplicará migraciones de esquema si el respaldo fuera de una versión anterior.
+            <strong>Atención:</strong> Al restaurar un archivo <code>.sql</code> o cifrado <code>.vetenc</code>, los datos actuales serán reemplazados por los del respaldo seleccionado.<br>
+            Por seguridad, el sistema guardará <strong>automáticamente una copia preventiva</strong> del estado actual en el servidor, intentará <strong>revertir automáticamente</strong> si ocurriera un fallo parcial, aplicará migraciones de esquema y sellará la bóveda en RAM tras restaurar.
         </div>
         <form
             method="post"
             action="/admin/respaldos/restaurar"
             enctype="multipart/form-data"
-            data-confirm="¿Confirmas que deseas restaurar la base de datos con este archivo .sql? Se creará primero una copia preventiva automática."
+            data-confirm="¿Confirmas que deseas restaurar la base de datos con este archivo? Se creará primero una copia preventiva automática."
         >
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="grid">
                 <div class="field">
-                    <label for="archivo_sql">Archivo de respaldo (.sql, máx. 50 MB) *</label>
-                    <input id="archivo_sql" type="file" name="archivo_sql" accept=".sql" required>
-                    <small class="help">Selecciona un respaldo <code>.sql</code> descargado previamente desde VetsLAN.</small>
+                    <label for="archivo_sql">Archivo de respaldo (.sql o .vetenc, máx. 50 MB) *</label>
+                    <input id="archivo_sql" type="file" name="archivo_sql" accept=".sql,.vetenc" required>
+                    <small class="help">Acepta respaldos estándar <code>.sql</code> y respaldos cifrados <code>.vetenc</code> de VetsLAN.</small>
+                </div>
+                <div class="field">
+                    <label for="password_respaldo">Contraseña del archivo .vetenc (solo si es cifrado)</label>
+                    <input id="password_respaldo" type="password" name="password_respaldo" placeholder="Dejar vacío si es .sql" autocomplete="off">
+                    <small class="help">Obligatoria únicamente para archivos con extensión <code>.vetenc</code>.</small>
                 </div>
                 <div class="field">
                     <label for="password_confirm">Contraseña actual de SUPERADMIN *</label>
@@ -60,7 +89,7 @@
                 <span>Confirmo que deseo restaurar la base de datos y reemplazar los datos actuales.</span>
             </label>
             <div class="mt-md">
-                <button type="submit" class="btn-restaurar">⬆ Subir y Restaurar Base de Datos (.sql)</button>
+                <button type="submit" class="btn-restaurar">⬆ Subir y Restaurar Base de Datos</button>
             </div>
         </form>
     </div>
@@ -123,7 +152,10 @@
             <tbody>
                 {% for a in archivos %}
                 <tr>
-                    <td><code>{{ a.nombre }}</code></td>
+                    <td>
+                        <code>{{ a.nombre }}</code>
+                        {% if a.cifrado %}<span class="badge badge-cifrado">🔐 CIFRADO</span>{% endif %}
+                    </td>
                     <td>{{ a.tamano }}</td>
                     <td>{{ a.fecha }}</td>
                     <td>
@@ -137,6 +169,9 @@
                                 data-confirm="¿Restaurar la base de datos desde {{ a.nombre }}? Se guardará una copia preventiva antes."
                             >
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                {% if a.cifrado %}
+                                <input type="password" name="password_respaldo" placeholder="Clave del .vetenc" required class="w-170">
+                                {% endif %}
                                 <input type="password" name="password_confirm" placeholder="Tu clave SUPERADMIN" required class="w-170">
                                 <button type="submit" class="btn-peligro btn-sm">Confirmar</button>
                             </form>

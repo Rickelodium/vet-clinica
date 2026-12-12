@@ -23,6 +23,7 @@ from app.config import (
     logger,
 )
 from app.db import obtener_conexion
+from app.services.boveda import boveda_esta_sellada, cifrar_campo_si_abierta, obtener_estado_boveda
 from app.services.planes import formatear_uyu_decimal, formatear_uyu_entero
 
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -91,6 +92,7 @@ def obtener_equipo(request: Request) -> str:
 
 
 def registrar_auditoria(cursor, request: Request, user: dict, accion: str, detalle: str) -> None:
+    detalle_guardado = cifrar_campo_si_abierta(detalle)
     cursor.execute(
         """INSERT INTO auditoria_logs (usuario, rol, accion, detalle, ip_origen, equipo)
            VALUES (%s, %s, %s, %s, %s, %s)""",
@@ -98,7 +100,7 @@ def registrar_auditoria(cursor, request: Request, user: dict, accion: str, detal
             f"{user['nombre_completo']} ({user['username']})"[:150],
             user["rol"][:20],
             accion[:60],
-            detalle,
+            detalle_guardado,
             obtener_ip(request),
             obtener_equipo(request),
         ),
@@ -257,7 +259,7 @@ def usuario_actual(request: Request) -> Optional[dict]:
 def exigir_sesion_get(
     request: Request,
     roles_permitidos: Optional[tuple[str, ...]] = None,
-) -> tuple[Optional[dict], Optional[RedirectResponse]]:
+) -> tuple[Optional[dict], Optional[HTMLResponse | RedirectResponse]]:
     user = usuario_actual(request)
     if not user:
         return None, RedirectResponse(url="/login", status_code=303)
@@ -265,6 +267,13 @@ def exigir_sesion_get(
         return None, RedirectResponse(url="/cambiar-password", status_code=303)
     if roles_permitidos and user["rol"] not in roles_permitidos:
         raise HTTPException(status_code=403, detail="Acceso denegado para tu perfil.")
+    if user["rol"] != "SUPERADMIN" and boveda_esta_sellada():
+        return None, render_template(
+            request,
+            "boveda_sellada.html",
+            {"user": user, "boveda": obtener_estado_boveda()},
+            status_code=503,
+        )
     return user, None
 
 
@@ -276,4 +285,9 @@ def exigir_sesion_accion(request: Request, roles_permitidos: tuple[str, ...]) ->
         raise HTTPException(status_code=403, detail="Debes cambiar tu contraseña antes de realizar esta acción.")
     if user["rol"] not in roles_permitidos:
         raise HTTPException(status_code=403, detail="Acceso denegado para tu perfil.")
+    if user["rol"] != "SUPERADMIN" and boveda_esta_sellada():
+        raise HTTPException(
+            status_code=503,
+            detail="Base de datos cerrada con Cifrado Alto. Solicita al Administrador del Sistema que la desbloquee.",
+        )
     return user

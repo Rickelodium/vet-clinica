@@ -36,11 +36,30 @@
         <div class="header-row">
             <h1>Gestión de Usuarios y Roles</h1>
             <div class="row">
+                <a href="/admin/boveda" class="btn-nav {% if boveda and boveda.sellada %}btn-nav-peligro{% elif boveda and boveda.activa %}btn-nav-esmeralda{% else %}btn-nav-oro{% endif %}">
+                    {% if boveda and boveda.sellada %}
+                        🔒 Bóveda CERRADA
+                    {% elif boveda and boveda.activa %}
+                        🛡️ Cifrado Alto (Abierta)
+                    {% else %}
+                        🔐 Cifrado Alto
+                    {% endif %}
+                </a>
                 <a href="/admin/tarifas" class="btn-nav btn-nav-violeta">Tarifas y Planes</a>
                 <a href="/admin/respaldos" class="btn-nav btn-nav-azul">Respaldos BD</a>
                 <a href="/admin/auditoria" class="btn-nav btn-nav-verde">Ver Registro de Auditoría</a>
             </div>
         </div>
+
+        {% if boveda and boveda.sellada %}
+        <div class="alerta-baja row-between">
+            <div>
+                <strong>🔒 BASE DE DATOS CERRADA (SELLADA):</strong>
+                Recepción (ADMIN) y Veterinarios (VET) no pueden operar hasta que desbloquees la Bóveda de Cifrado Alto.
+            </div>
+            <a href="/admin/boveda" class="btn-accion btn-verde">🔓 Desbloquear Ahora</a>
+        </div>
+        {% endif %}
 
         <div class="guide">
             <strong>Paso a paso para configurar tu clínica:</strong>

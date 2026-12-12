@@ -12,7 +12,7 @@ from typing import Iterator, Optional
 import bcrypt
 import pymysql
 
-from app.config import ALEMBIC_INI, BACKUP_DIR, SCHEMA_FILE, logger
+from app.config import ALEMBIC_INI, BACKUP_DIR, BOVEDA_PREFIJO, SCHEMA_FILE, logger
 from app.services.planes import normalizar_cedula
 
 
@@ -216,10 +216,55 @@ def _ejecutar_script_sql(cursor, ruta: Path) -> int:
     return ejecutadas
 
 
+def _info_columna(cursor, tabla: str, columna: str) -> tuple[str, int]:
+    cursor.execute(
+        """SELECT DATA_TYPE, COALESCE(CHARACTER_MAXIMUM_LENGTH, 0) AS max_len
+           FROM INFORMATION_SCHEMA.COLUMNS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s LIMIT 1""",
+        (tabla, columna),
+    )
+    fila = cursor.fetchone()
+    if not fila:
+        return "", 0
+    return str(fila["DATA_TYPE"]).lower(), int(fila["max_len"] or 0)
+
+
+def _asegurar_columnas_cifrado(cursor) -> None:
+    """Garantiza que las columnas sensibles tengan capacidad para ciphertexts AES-256-GCM y blind indexes."""
+    ampliaciones = [
+        ("propietarios", "nombre_completo", "text", 0, "ALTER TABLE propietarios MODIFY COLUMN nombre_completo TEXT NOT NULL"),
+        ("propietarios", "cedula", "varchar", 255, "ALTER TABLE propietarios MODIFY COLUMN cedula VARCHAR(255) NOT NULL"),
+        ("propietarios", "cedula_normalizada", "varchar", 80, "ALTER TABLE propietarios MODIFY COLUMN cedula_normalizada VARCHAR(80) NULL"),
+        ("propietarios", "telefono", "varchar", 255, "ALTER TABLE propietarios MODIFY COLUMN telefono VARCHAR(255) NOT NULL"),
+        ("pacientes", "nombre", "varchar", 512, "ALTER TABLE pacientes MODIFY COLUMN nombre VARCHAR(512) NOT NULL"),
+        ("pacientes", "especie", "varchar", 255, "ALTER TABLE pacientes MODIFY COLUMN especie VARCHAR(255) NOT NULL"),
+        ("pacientes", "raza", "varchar", 512, "ALTER TABLE pacientes MODIFY COLUMN raza VARCHAR(512) DEFAULT 'Mestizo'"),
+        ("pacientes", "alergias_notas", "text", 0, "ALTER TABLE pacientes MODIFY COLUMN alergias_notas TEXT NULL"),
+        ("historias_clinicas", "motivo", "text", 0, "ALTER TABLE historias_clinicas MODIFY COLUMN motivo TEXT NOT NULL"),
+        ("historias_clinicas", "diagnostico", "mediumtext", 0, "ALTER TABLE historias_clinicas MODIFY COLUMN diagnostico MEDIUMTEXT NOT NULL"),
+        ("historias_clinicas", "tratamiento", "mediumtext", 0, "ALTER TABLE historias_clinicas MODIFY COLUMN tratamiento MEDIUMTEXT NOT NULL"),
+        ("historias_clinicas", "alimento_racion", "text", 0, "ALTER TABLE historias_clinicas MODIFY COLUMN alimento_racion TEXT NULL"),
+        ("suministros_medicamentos", "medicamento", "text", 0, "ALTER TABLE suministros_medicamentos MODIFY COLUMN medicamento TEXT NOT NULL"),
+        ("suministros_medicamentos", "cantidad", "varchar", 512, "ALTER TABLE suministros_medicamentos MODIFY COLUMN cantidad VARCHAR(512) NOT NULL"),
+        ("pagos_planes", "detalle", "text", 0, "ALTER TABLE pagos_planes MODIFY COLUMN detalle TEXT NULL"),
+        ("auditoria_logs", "detalle", "mediumtext", 0, "ALTER TABLE auditoria_logs MODIFY COLUMN detalle MEDIUMTEXT NOT NULL"),
+    ]
+    for tabla, col, tipo_obj, min_len, ddl in ampliaciones:
+        tipo_actual, len_actual = _info_columna(cursor, tabla, col)
+        if not tipo_actual:
+            continue
+        if tipo_obj == "mediumtext" and tipo_actual != "mediumtext":
+            cursor.execute(ddl)
+        elif tipo_obj == "text" and tipo_actual not in ("text", "mediumtext", "longtext"):
+            cursor.execute(ddl)
+        elif tipo_obj == "varchar" and tipo_actual == "varchar" and len_actual < min_len:
+            cursor.execute(ddl)
+
+
 def _poblar_cedulas_normalizadas(cursor) -> None:
     """Rellena cedula_normalizada y asegura unicidad sin fallar ante datos heredados duplicados."""
     if not columna_existe(cursor, "propietarios", "cedula_normalizada"):
-        cursor.execute("ALTER TABLE propietarios ADD COLUMN cedula_normalizada VARCHAR(20) NULL AFTER cedula")
+        cursor.execute("ALTER TABLE propietarios ADD COLUMN cedula_normalizada VARCHAR(80) NULL AFTER cedula")
 
     cursor.execute("SELECT id, cedula FROM propietarios WHERE cedula_normalizada IS NULL OR cedula_normalizada = ''")
     pendientes = cursor.fetchall()
@@ -227,7 +272,10 @@ def _poblar_cedulas_normalizadas(cursor) -> None:
         cursor.execute("SELECT cedula_normalizada FROM propietarios WHERE cedula_normalizada IS NOT NULL AND cedula_normalizada != ''")
         existentes = {row["cedula_normalizada"] for row in cursor.fetchall()}
         for fila in pendientes:
-            norm = normalizar_cedula(fila["cedula"])
+            ced_val = str(fila["cedula"] or "")
+            if ced_val.startswith(BOVEDA_PREFIJO):
+                continue
+            norm = normalizar_cedula(ced_val)
             if not norm:
                 continue
             if norm in existentes:
@@ -327,6 +375,7 @@ def inicializar_base_datos() -> None:
                     cursor.execute("ALTER TABLE propietarios ADD COLUMN sin_carencia TINYINT(1) NOT NULL DEFAULT 0")
                     cursor.execute("UPDATE propietarios SET sin_carencia = 1 WHERE tipo_cliente != 'PAGO_UNICO'")
 
+                _asegurar_columnas_cifrado(cursor)
                 _poblar_cedulas_normalizadas(cursor)
 
                 if not columna_existe(cursor, "usuarios", "debe_cambiar_password"):
@@ -377,6 +426,8 @@ def inicializar_base_datos() -> None:
                         dia_tolerancia_mes_siguiente
                     ) VALUES (1, 1600.00, 1600.00, 450.00, 20, 10, 15, 50, 30, 365, 15, 60, 30, 6, 15)"""
                 )
+
+                cursor.execute("INSERT IGNORE INTO config_boveda (id, activa, sellada) VALUES (1, 0, 0)")
 
                 # Garantizar existencia de al menos un SUPERADMIN
                 cursor.execute("SELECT id FROM usuarios WHERE rol = 'SUPERADMIN' LIMIT 1")

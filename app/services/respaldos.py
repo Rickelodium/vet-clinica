@@ -23,6 +23,13 @@ from app.db import (
     inicializar_base_datos,
     obtener_conexion,
 )
+from app.services.boveda import (
+    boveda_activa,
+    cifrar_respaldo_bytes,
+    descifrar_respaldo_bytes,
+    sellar_en_memoria,
+    sincronizar_estado_boveda_inicio,
+)
 from app.services.tarifas import invalidar_cache_tarifas
 
 
@@ -200,6 +207,47 @@ def validar_y_parsear_respaldo_sql(contenido_sql: str) -> list[str]:
     return sentencias
 
 
+def generar_respaldo_cifrado_bytes_sync(password: str) -> bytes:
+    """Genera un volcado SQL consistente y lo devuelve comprimido y cifrado (.vetenc)."""
+    sql_texto = "".join(generar_sql_respaldo_chunks())
+    return cifrar_respaldo_bytes(
+        sql_texto.encode("utf-8"),
+        password,
+        vault_encrypted_db=boveda_activa(),
+    )
+
+
+def guardar_respaldo_cifrado_sync(password: str, prefijo: str = "respaldo_cifrado") -> str:
+    """Genera y guarda en BACKUP_DIR un respaldo cifrado .vetenc de forma atómica."""
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    nombre_archivo = f"{prefijo}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.vetenc"
+    ruta_final = os.path.join(BACKUP_DIR, nombre_archivo)
+    ruta_tmp = f"{ruta_final}.tmp"
+    datos_cifrados = generar_respaldo_cifrado_bytes_sync(password)
+    try:
+        with open(ruta_tmp, "wb") as f:
+            f.write(datos_cifrados)
+        os.replace(ruta_tmp, ruta_final)
+    except Exception:
+        if os.path.exists(ruta_tmp):
+            try:
+                os.remove(ruta_tmp)
+            except OSError:
+                pass
+        raise
+    return nombre_archivo
+
+
+def restaurar_respaldo_cifrado_sync(datos_cifrados: bytes, password: str) -> tuple[int, str]:
+    """Descifra un archivo .vetenc con la contraseña dada y restaura la base de datos."""
+    sql_bytes, _meta = descifrar_respaldo_bytes(datos_cifrados, password)
+    try:
+        contenido_sql = sql_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("El respaldo descifrado no contiene SQL UTF-8 válido.") from exc
+    return restaurar_base_datos_sync(contenido_sql)
+
+
 def guardar_respaldo_preventivo_sync() -> str:
     """Crea una copia de seguridad automática en BACKUP_DIR antes de restaurar."""
     os.makedirs(BACKUP_DIR, exist_ok=True)
@@ -302,6 +350,9 @@ def restaurar_base_datos_sync(contenido_sql: str) -> tuple[int, str]:
 
         # Re-ejecutar migraciones por si el respaldo restaurado era de una versión anterior
         inicializar_base_datos()
+        # Seguridad: limpiar cualquier DEK previa en RAM y sincronizar estado de bóveda restaurado
+        sellar_en_memoria()
+        sincronizar_estado_boveda_inicio()
         invalidar_cache_tarifas()
         return ejecutadas, respaldo_previo
 

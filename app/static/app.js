@@ -110,11 +110,29 @@
         actualizar();
     }
 
+    function initCopiarCodigo() {
+        document.querySelectorAll("[data-copy-target]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                const targetId = btn.dataset.copyTarget;
+                const el = document.getElementById(targetId);
+                const feedback = document.getElementById("copy-feedback");
+                if (!el) return;
+                const texto = (el.textContent || "").trim();
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(texto).then(function () {
+                        if (feedback) feedback.textContent = "✓ Código copiado al portapapeles.";
+                    });
+                }
+            });
+        });
+    }
+
     function init() {
         initConfirmaciones();
         initImpresion();
         initMedicamentosDinamicos();
         initFrecuenciaRespaldo();
+        initCopiarCodigo();
     }
 
     if (document.readyState === "loading") {

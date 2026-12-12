@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Cifrado Alto y Bóveda de Base de Datos - SUPERADMIN</title>
+    <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
+</head>
+<body class="page-respaldos">
+    <div class="topbar">
+        <div><strong>{{ user.nombre_completo }}</strong> (SUPERADMIN)</div>
+        <div class="topbar-actions">
+            <a href="/admin/usuarios" class="topbar-link">← Volver a Usuarios</a>
+            <a href="/admin/respaldos" class="btn-topbar-sec">Respaldos BD</a>
+            <form method="post" action="/logout" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit">Cerrar sesión</button>
+            </form>
+        </div>
+    </div>
+
+    <h1>🔐 Cifrado Alto y Cierre de Base de Datos (Bóveda)</h1>
+    {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+    {% if error %}<div class="err">{{ error }}</div>{% endif %}
+
+    {% if not boveda.activa %}
+    <div class="boveda-banner boveda-inactiva">
+        <div>
+            <strong>Estado actual: 🔓 SIN CIFRADO DE BÓVEDA (Modo estándar)</strong>
+            <p class="m-0 mt-xs">Los datos de propietarios, pacientes, historias clínicas, caja y auditoría están en texto plano en MariaDB. Activa el <strong>Cifrado Alto (AES-256-GCM + scrypt)</strong> para proteger la base con tu propia contraseña maestra y poder cerrarla cuando quieras.</p>
+        </div>
+    </div>
+    {% elif boveda.sellada %}
+    <div class="boveda-banner boveda-sellada">
+        <div>
+            <strong>Estado actual: 🔒 BASE DE DATOS CERRADA (SELLADA)</strong>
+            <p class="m-0 mt-xs">
+                Todos los datos sensibles están cifrados en MariaDB (<code>{{ boveda.algoritmo }}</code>) y <strong>la clave NO existe en memoria RAM</strong>.
+                Recepción (ADMIN) y Veterinarios (VET) no pueden operar ni leer la información hasta que la desbloquees.
+            </p>
+            {% if boveda.sellada_en %}
+                <small class="help">Cerrada desde: <strong>{{ boveda.sellada_en }}</strong> · Versión de clave #{{ boveda.clave_version }}</small>
+            {% endif %}
+        </div>
+    </div>
+    {% else %}
+    <div class="boveda-banner boveda-abierta">
+        <div>
+            <strong>Estado actual: 🛡️ CIFRADO ALTO ACTIVO — BÓVEDA ABIERTA (Clave solo en RAM)</strong>
+            <p class="m-0 mt-xs">
+                Los datos en MariaDB están cifrados con <code>{{ boveda.algoritmo }}</code>. La clínica opera con normalidad usando la clave en memoria RAM (nunca guardada en disco).
+                Al pulsar <strong>Cerrar Base</strong> o al apagarse/reiniciarse el servidor, la base queda bloqueada automáticamente.
+            </p>
+            <small class="help">
+                Activada por: <strong>{{ boveda.activada_por or 'SUPERADMIN' }}</strong>
+                {% if boveda.desbloqueada_en %} · Última apertura: <strong>{{ boveda.desbloqueada_en }}</strong>{% endif %}
+                · Versión de clave #{{ boveda.clave_version }}
+            </small>
+        </div>
+        <form
+            method="post"
+            action="/admin/boveda/sellar"
+            class="m-0"
+            data-confirm="¿Cerrar (sellar) la base de datos ahora? La clave se borrará de la RAM y Recepción/Veterinarios quedarán bloqueados hasta que vuelvas a ingresar tu contraseña maestra."
+        >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn-peligro btn-boveda-principal">🔒 Cerrar / Sellar Base Ahora</button>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if not boveda.activa %}
+    <div class="card">
+        <h3>1. Activar Cifrado Alto (Cifrar toda la Base de Datos)</h3>
+        <div class="guide">
+            <strong>¿Cómo funciona la protección?</strong><br>
+            • Cifra los campos sensibles de <strong>propietarios, pacientes, historias clínicas, medicamentos/ventas, detalles de pagos y auditoría</strong> en MariaDB con <strong>AES-256-GCM</strong> y derivación resistente a fuerza bruta <strong>scrypt</strong>.<br>
+            • La contraseña maestra que elijas <strong>nunca se guarda en disco, en la base de datos ni en <code>.env</code></strong>.<br>
+            • Al finalizar se mostrará <strong>una única vez</strong> un <strong>Código de Recuperación imprimible</strong> para guardar en caja fuerte por si olvidaras la contraseña.<br>
+            • Nota de despliegue: con la Bóveda activa, mantén el servicio <code>web</code> con <strong>1 worker</strong> (configuración por defecto de VetsLAN) para que la clave en RAM esté disponible en todas las consultas.
+        </div>
+        <form
+            method="post"
+            action="/admin/boveda/activar"
+            data-confirm="¿Activar Cifrado Alto en toda la base de datos con esta contraseña maestra? Asegúrate de anotar o imprimir el Código de Recuperación en el siguiente paso."
+        >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="grid">
+                <div class="field">
+                    <label for="password_superadmin">Tu contraseña actual de SUPERADMIN *</label>
+                    <input id="password_superadmin" type="password" name="password_superadmin" placeholder="Clave de ingreso de SUPERADMIN" autocomplete="current-password" required>
+                    <small class="help">Verifica tu identidad antes de cifrar toda la base.</small>
+                </div>
+                <div class="field">
+                    <label for="clave_maestra">Nueva Contraseña Maestra de Cifrado Alto *</label>
+                    <input id="clave_maestra" type="password" name="clave_maestra" minlength="{{ min_pass_len }}" maxlength="256" placeholder="Mínimo {{ min_pass_len }} caracteres" autocomplete="new-password" required>
+                    <small class="help">Elige una frase o clave larga (recomendado 12+ caracteres). Nunca se guarda en el servidor.</small>
+                </div>
+                <div class="field">
+                    <label for="confirmar_clave">Repetir Contraseña Maestra *</label>
+                    <input id="confirmar_clave" type="password" name="confirmar_clave" minlength="{{ min_pass_len }}" maxlength="256" placeholder="Repite exactamente la clave" autocomplete="new-password" required>
+                </div>
+            </div>
+
+            <label class="check-confirm" for="crear_respaldo_cifrado">
+                <input id="crear_respaldo_cifrado" type="checkbox" name="crear_respaldo_cifrado" value="1" checked>
+                <span>Guardar copia preventiva <strong>cifrada (<code>.vetenc</code>)</strong> en <code>backups/</code> antes de cifrar la base (recomendado; protegida con esta misma contraseña).</span>
+            </label>
+            <label class="check-confirm" for="sellar_inmediatamente">
+                <input id="sellar_inmediatamente" type="checkbox" name="sellar_inmediatamente" value="1">
+                <span><strong>Cerrar (sellar) la base inmediatamente</strong> al terminar de cifrar (bloqueará acceso de ADMIN y VET hasta abrirla).</span>
+            </label>
+
+            <div class="mt-md">
+                <button type="submit" class="btn-boveda-oro">🔐 Activar Cifrado Alto Ahora</button>
+            </div>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if boveda.activa and boveda.sellada %}
+    <div class="card card-boveda-unlock">
+        <h3>1. Abrir / Desbloquear Base de Datos</h3>
+        <p class="help">Ingresa tu <strong>Contraseña Maestra</strong> (o el <strong>Código de Recuperación</strong> si la olvidaste) para cargar la clave en RAM y habilitar la clínica.</p>
+        <form method="post" action="/admin/boveda/desbloquear">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="grid">
+                <div class="field">
+                    <label for="modo_desbloqueo">Método de desbloqueo</label>
+                    <select id="modo_desbloqueo" name="modo_desbloqueo">
+                        <option value="password">Contraseña Maestra de la Bóveda</option>
+                        <option value="recovery">Código de Recuperación de Emergencia (VETS-...)</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="secreto_boveda">Contraseña Maestra o Código de Recuperación *</label>
+                    <input id="secreto_boveda" type="password" name="secreto_boveda" placeholder="Ingresa tu clave maestra o código VETS-..." autocomplete="off" required autofocus>
+                </div>
+            </div>
+            <div class="mt-md">
+                <button type="submit" class="btn-verde btn-boveda-principal">🔓 Abrir / Desbloquear Base de Datos</button>
+            </div>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if boveda.activa %}
+    <div class="card">
+        <h3>2. Cambiar Contraseña de Cifrado Alto</h3>
+        <p class="help">Puedes cambiar la contraseña maestra cuando quieras sin re-cifrar registro por registro (rotación instantánea de sobre criptográfico). También puedes usar tu Código de Recuperación si olvidaste la clave actual.</p>
+        <form method="post" action="/admin/boveda/cambiar-clave">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="grid">
+                <div class="field">
+                    <label for="pwd_super_rot">Tu contraseña de SUPERADMIN *</label>
+                    <input id="pwd_super_rot" type="password" name="password_superadmin" autocomplete="current-password" required>
+                </div>
+                <div class="field">
+                    <label for="modo_actual">Verificar clave actual con</label>
+                    <select id="modo_actual" name="modo_actual">
+                        <option value="password">Contraseña Maestra actual</option>
+                        <option value="recovery">Código de Recuperación (VETS-...)</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="secreto_actual">Clave actual o Código de Recuperación *</label>
+                    <input id="secreto_actual" type="password" name="secreto_actual" autocomplete="off" required>
+                </div>
+            </div>
+            <div class="grid mt-sm">
+                <div class="field">
+                    <label for="nueva_clave">Nueva Contraseña Maestra *</label>
+                    <input id="nueva_clave" type="password" name="nueva_clave" minlength="{{ min_pass_len }}" maxlength="256" placeholder="Mínimo {{ min_pass_len }} caracteres" autocomplete="new-password" required>
+                </div>
+                <div class="field">
+                    <label for="confirmar_nueva_clave">Repetir Nueva Contraseña Maestra *</label>
+                    <input id="confirmar_nueva_clave" type="password" name="confirmar_nueva_clave" minlength="{{ min_pass_len }}" maxlength="256" autocomplete="new-password" required>
+                </div>
+            </div>
+            <label class="check-confirm" for="rotar_recovery">
+                <input id="rotar_recovery" type="checkbox" name="rotar_recovery" value="1">
+                <span>Generar también un <strong>nuevo Código de Recuperación</strong> (invalida el anterior; deberás imprimirlo/guardarlo nuevamente).</span>
+            </label>
+            <div class="mt-md">
+                <button type="submit">🔑 Actualizar Contraseña Maestra</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3>3. Zona Avanzada — Desactivar Cifrado Alto</h3>
+        <details class="restaurar-srv">
+            <summary>⚠️ Descifrar la base de datos a texto plano y desactivar la Bóveda</summary>
+            <div class="aviso-restaurar mt-sm">
+                <strong>Atención:</strong> Esta operación descifrará todos los registros sensibles de MariaDB y dejará la base nuevamente en modo estándar (sin bloqueo de bóveda).
+            </div>
+            <form
+                method="post"
+                action="/admin/boveda/desactivar"
+                data-confirm="¿Seguro que deseas DESCIFRAR toda la base de datos y desactivar el Cifrado Alto?"
+            >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="grid">
+                    <div class="field">
+                        <label for="pwd_super_des">Contraseña de SUPERADMIN *</label>
+                        <input id="pwd_super_des" type="password" name="password_superadmin" autocomplete="current-password" required>
+                    </div>
+                    <div class="field">
+                        <label for="modo_desactivar">Verificar con</label>
+                        <select id="modo_desactivar" name="modo_desactivar">
+                            <option value="password">Contraseña Maestra de la Bóveda</option>
+                            <option value="recovery">Código de Recuperación (VETS-...)</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="secreto_desactivar">Clave Maestra o Código de Recuperación *</label>
+                        <input id="secreto_desactivar" type="password" name="secreto_boveda" autocomplete="off" required>
+                    </div>
+                </div>
+                <label class="check-confirm" for="confirmar_desactivar">
+                    <input id="confirmar_desactivar" type="checkbox" name="confirmar_desactivar" value="1" required>
+                    <span>Confirmo que deseo descifrar todos los datos en MariaDB y desactivar la Bóveda de Cifrado Alto.</span>
+                </label>
+                <div class="mt-md">
+                    <button type="submit" class="btn-peligro">Descifrar Base y Desactivar Bóveda</button>
+                </div>
+            </form>
+        </details>
+    </div>
+    {% endif %}
+
+    <div class="card">
+        <h3>📦 Respaldo Portátil Cifrado (.vetenc — AES-256-GCM + scrypt)</h3>
+        <p class="help">Descarga en cualquier momento una copia completa comprimida y cifrada con la contraseña que elijas ahora (independiente o igual a la contraseña de la bóveda). Puedes restaurarla luego desde <a href="/admin/respaldos">Respaldos BD</a>.</p>
+        <form method="post" action="/admin/respaldos/descargar-cifrado">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="grid">
+                <div class="field">
+                    <label for="clave_respaldo_bov">Contraseña para este respaldo .vetenc *</label>
+                    <input id="clave_respaldo_bov" type="password" name="clave_respaldo" minlength="{{ min_pass_len }}" maxlength="256" placeholder="Mínimo {{ min_pass_len }} caracteres" autocomplete="new-password" required>
+                </div>
+                <div class="field">
+                    <label for="confirmar_clave_respaldo_bov">Repetir contraseña del respaldo *</label>
+                    <input id="confirmar_clave_respaldo_bov" type="password" name="confirmar_clave_respaldo" minlength="{{ min_pass_len }}" maxlength="256" autocomplete="new-password" required>
+                </div>
+            </div>
+            <div class="row mt-md">
+                <button type="submit" class="btn-verde">⬇ Descargar Respaldo Cifrado (.vetenc)</button>
+                <button type="submit" formaction="/admin/respaldos/guardar-cifrado" class="btn-secundario">💾 Guardar Cifrado en Servidor (backups/)</button>
+            </div>
+        </form>
+    </div>
+
+    <script src="/static/app.js?v={{ asset_v }}" defer></script>
+</body>
+</html>
