@@ -18,7 +18,7 @@
 
 ## 🎯 ¿Qué es VetsLAN?
 
-VetsLAN es una aplicación web dockerizada diseñada para operar **100% en red local (LAN) sin depender de internet** mediante un proxy inverso con **Nginx** (puerto 8080) y preparada para crecer hacia HTTPS, múltiples workers, pasarelas POS y sucursales. Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
+VetsLAN es una aplicación web dockerizada diseñada para operar **100% en red local (LAN) sin depender de internet** mediante un proxy inverso con **Nginx** (puerto 8081) y preparada para crecer hacia HTTPS, múltiples workers, pasarelas POS y sucursales. Permite que consultorios y recepción trabajen en simultáneo desde cualquier navegador sin pagar licencias comerciales, manteniendo una separación estricta entre la información médica, la caja y la administración del sistema.
 
 ---
 
@@ -183,7 +183,7 @@ python3 -m venv .venv
 
 ## 💡 Primer Ingreso
 
-1. Abre el navegador en **`http://localhost:8080/login`** (o `http://<IP-del-servidor>:8080/login` desde otra PC de la clínica).
+1. Abre el navegador en **`http://localhost:8081/login`** (o desde otra PC de la clínica usando `http://<IP-del-servidor>:8081/login`).
 2. **En instalaciones nuevas:** ingresa como `admin` / `admin` (`SUPERADMIN`); el sistema te obligará a cambiar la contraseña inmediatamente.
 3. **En actualizaciones desde v1.5.0:** se conservan todos tus usuarios, pacientes, historias y pagos; las nuevas tablas y columnas (`config_tarifas`, `login_intentos`, `cedula_normalizada`, `actualizado_en`) se migran automáticamente al arrancar.
 
@@ -209,7 +209,7 @@ python3 -m venv .venv
 ## 🩺 Solución de problemas
 
 * **`Access denied (1045)` tras cambiar `DB_PASSWORD` en `.env`:** ejecuta `scripts/resync-credenciales.sh` y luego reinicia `web`.
-* **`rootlessport cannot expose privileged port 80`:** VetsLAN publica en el puerto `8080` por defecto para compatibilidad con Podman rootless.
+* **`rootlessport cannot expose privileged port 80`:** VetsLAN publica en el puerto `8081` por defecto para compatibilidad con Podman rootless.
 * **Respaldos automáticos no aparecen en `backups/`:** verifica que `APP_UID`/`APP_GID` en `.env` coincidan con `id -u` / `id -g` en el host.
 
 ---
