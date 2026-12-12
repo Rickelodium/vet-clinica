@@ -2,6 +2,10 @@
 __pycache__/
 *.pyc
 .vscode/
+.venv/
+venv/
+.pytest_cache/
+historial.log
 # Respaldos locales de base de datos
 *.sql
 !db/*.sql

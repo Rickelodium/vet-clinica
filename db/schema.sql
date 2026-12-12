@@ -1,7 +1,6 @@
--- Esquema base del sistema VetsLAN.
+-- Esquema base del sistema VetsLAN (v1.5.1).
 -- Idempotente: se aplica al crear el volumen y tambien en cada arranque de
--- la aplicacion, de modo que la app nunca depende de que este script se haya
--- ejecutado antes (el esquema viaja dentro de la imagen).
+-- la aplicacion junto con las migraciones versionadas de Alembic.
 
 CREATE TABLE IF NOT EXISTS usuarios (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -18,6 +17,7 @@ CREATE TABLE IF NOT EXISTS propietarios (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nombre_completo VARCHAR(120) NOT NULL,
     cedula VARCHAR(20) NOT NULL,
+    cedula_normalizada VARCHAR(20) NULL,
     telefono VARCHAR(30) NOT NULL,
     tipo_cliente VARCHAR(30) NOT NULL DEFAULT 'PAGO_UNICO',
     fecha_ultimo_pago DATE NOT NULL,
@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS propietarios (
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_tipo_cliente (tipo_cliente),
     INDEX idx_propietario_cedula (cedula),
+    UNIQUE INDEX uq_propietario_cedula_norm (cedula_normalizada),
     INDEX idx_fecha_ultimo_pago (fecha_ultimo_pago)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS suministros_medicamentos (
     descuento_monto DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     monto DECIMAL(10,2) NULL,
     fecha_cobro DATETIME NULL,
+    actualizado_en DATETIME NULL,
     cobrado_por VARCHAR(120) NULL,
     FOREIGN KEY (paciente_id) REFERENCES pacientes(id) ON DELETE RESTRICT,
     INDEX idx_paciente_estado (paciente_id, estado),
@@ -120,3 +122,41 @@ CREATE TABLE IF NOT EXISTS config_respaldos (
 
 INSERT IGNORE INTO config_respaldos (id, activo, frecuencia, hora_programada)
 VALUES (1, 0, 'DIARIO', '23:00');
+
+CREATE TABLE IF NOT EXISTS config_tarifas (
+    id INT PRIMARY KEY DEFAULT 1,
+    precio_pago_unico DECIMAL(10,2) NOT NULL DEFAULT 1600.00,
+    precio_matricula DECIMAL(10,2) NOT NULL DEFAULT 1600.00,
+    precio_socio_mensual DECIMAL(10,2) NOT NULL DEFAULT 450.00,
+    descuento_socio_anual_pct INT NOT NULL DEFAULT 20,
+    descuento_socio_tienda_pct INT NOT NULL DEFAULT 10,
+    descuento_anual_cirugia_pct INT NOT NULL DEFAULT 15,
+    descuento_anual_urgencia_pct INT NOT NULL DEFAULT 50,
+    dias_cobertura_mensual INT NOT NULL DEFAULT 30,
+    dias_cobertura_anual INT NOT NULL DEFAULT 365,
+    dias_tolerancia_anual INT NOT NULL DEFAULT 15,
+    dias_baja_impago INT NOT NULL DEFAULT 60,
+    dias_carencia_socio INT NOT NULL DEFAULT 30,
+    permanencia_minima_meses INT NOT NULL DEFAULT 6,
+    dia_tolerancia_mes_siguiente INT NOT NULL DEFAULT 15,
+    actualizado_en DATETIME NULL,
+    actualizado_por VARCHAR(120) NULL
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO config_tarifas (
+    id, precio_pago_unico, precio_matricula, precio_socio_mensual,
+    descuento_socio_anual_pct, descuento_socio_tienda_pct,
+    descuento_anual_cirugia_pct, descuento_anual_urgencia_pct,
+    dias_cobertura_mensual, dias_cobertura_anual, dias_tolerancia_anual,
+    dias_baja_impago, dias_carencia_socio, permanencia_minima_meses,
+    dia_tolerancia_mes_siguiente
+) VALUES (1, 1600.00, 1600.00, 450.00, 20, 10, 15, 50, 30, 365, 15, 60, 30, 6, 15);
+
+CREATE TABLE IF NOT EXISTS login_intentos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    ip_origen VARCHAR(45) NOT NULL,
+    username VARCHAR(50) NOT NULL,
+    creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_login_ip_fecha (ip_origen, creado_en),
+    INDEX idx_login_ip_user_fecha (ip_origen, username, creado_en)
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

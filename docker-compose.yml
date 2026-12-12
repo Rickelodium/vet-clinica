@@ -31,12 +31,15 @@ services:
     environment:
       TZ: ${TZ:-America/Montevideo}
       DB_HOST: db
+      DB_PORT: ${DB_PORT:-3306}
       DB_NAME: ${DB_NAME}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-16}
       SECRET_KEY: ${SECRET_KEY}
       HTTPS_ONLY: ${HTTPS_ONLY:-false}
+      ENABLE_DOCS: ${ENABLE_DOCS:-false}
+      ENABLE_BACKUP_SCHEDULER: ${ENABLE_BACKUP_SCHEDULER:-true}
     # La app corre sin privilegios y escribe en ./backups, que pertenece al
     # usuario del host: se necesita el mismo uid/gid dentro del contenedor.
     # `userns_mode` solo existe en Podman: en Docker real se puede borrar.
@@ -51,6 +54,31 @@ services:
       retries: 5
       start_period: 20s
 
+  # Servicio opcional para despliegues con múltiples workers de Uvicorn:
+  # definir ENABLE_BACKUP_SCHEDULER=false en .env y levantar con:
+  #   docker compose --profile multiworker up -d
+  scheduler:
+    build: .
+    container_name: vet_scheduler
+    profiles: ["multiworker"]
+    restart: unless-stopped
+    command: ["python", "-m", "app.scheduler"]
+    volumes:
+      - ./backups:/app/backups:Z
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-America/Montevideo}
+      DB_HOST: db
+      DB_PORT: ${DB_PORT:-3306}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY}
+    userns_mode: keep-id
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+
   nginx:
     image: nginx:alpine
     container_name: vet_nginx
@@ -63,6 +91,7 @@ services:
     ports:
       # El puerto 80 no se puede publicar en Podman rootless (privileged
       # port), por eso la clinica entra por el 8080.
+      # Para HTTPS real, revisar nginx/nginx-https.conf.example y publicar 8443:443 (o 443:443).
       - "8080:80"
     volumes:
       # El relabel :Z es necesario: sin el, SELinux impide al contenedor leer

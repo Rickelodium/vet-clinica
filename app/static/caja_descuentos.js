@@ -15,6 +15,15 @@
         return "$" + num.toLocaleString("es-UY");
     }
 
+    function escapeHtml(texto) {
+        return String(texto || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
     // 1) Vista previa en vivo al elegir plan en Alta o Renovación / Reactivación
     function inicializarSelectoresPlan() {
         document.querySelectorAll("select[data-plan-preview]").forEach(function (selectEl) {
@@ -27,12 +36,19 @@
             const matWrap = matWrapId ? document.getElementById(matWrapId) : null;
             const matCheck = matCheckId ? document.getElementById(matCheckId) : null;
 
+            const precioAnualCfg = Number(selectEl.dataset.anualPrecio || 4320);
+            const ahorroAnualCfg = Number(selectEl.dataset.anualAhorro || 1080);
+            const descAnualCfg = Number(selectEl.dataset.anualDescPct || 20);
+            const descTiendaCfg = Number(selectEl.dataset.tiendaDescPct || 10);
+            const descCirugiaCfg = Number(selectEl.dataset.cirugiaDescPct || 15);
+            const descUrgenciaCfg = Number(selectEl.dataset.urgenciaDescPct || 50);
+
             function actualizar() {
                 const opt = selectEl.options[selectEl.selectedIndex];
                 if (!opt) return;
 
                 const codigo = selectEl.value;
-                const nombre = opt.dataset.nombre || opt.textContent;
+                const nombre = escapeHtml(opt.dataset.nombre || opt.textContent);
                 const movimiento = opt.dataset.movimiento || "ALTA";
                 const cuotasDeuda = Number(opt.dataset.cuotasDeuda || 0);
                 const montoDeuda = Number(opt.dataset.montoDeuda || 0);
@@ -41,12 +57,12 @@
                 const descMonto = Number(opt.dataset.descMonto || 0);
                 const permiteMatricula = opt.dataset.permiteMatricula === "1";
                 const precioMatricula = Number(opt.dataset.precioMatricula || 1600);
-                const cobertura = opt.dataset.cobertura || "";
-                const beneficio = opt.dataset.beneficio || "";
+                const cobertura = escapeHtml(opt.dataset.cobertura || "");
+                const beneficio = escapeHtml(opt.dataset.beneficio || "");
                 const esSocio = opt.dataset.esSocio === "1";
 
                 if (matWrap) {
-                    matWrap.style.display = permiteMatricula ? "flex" : "none";
+                    matWrap.classList.toggle("is-visible", permiteMatricula);
                     if (!permiteMatricula && matCheck) {
                         matCheck.checked = false;
                     }
@@ -110,16 +126,40 @@
                         '<div class="plan-preview-ok">✓ Al registrar este pago el socio recupera de inmediato todos sus derechos.</div>';
                 } else if (codigo === "SOCIO_ANUAL_CONTADO") {
                     html +=
-                        '<div class="plan-preview-ok">✓ Incluye 20% OFF anual (-$1.080), sin carencia, 10% OFF tienda/medicación, <strong>15% OFF en cirugías</strong> y <strong>prioridad + 50% OFF en urgencias</strong>.</div>';
+                        '<div class="plan-preview-ok">✓ Incluye ' +
+                        descAnualCfg +
+                        "% OFF anual (-" +
+                        fmtEntero(ahorroAnualCfg) +
+                        "), sin carencia, " +
+                        descTiendaCfg +
+                        "% OFF tienda/medicación, <strong>" +
+                        descCirugiaCfg +
+                        "% OFF en cirugías</strong> y <strong>prioridad + " +
+                        descUrgenciaCfg +
+                        "% OFF en urgencias</strong>.</div>";
                 } else if (codigo === "SOCIO" && incluyeMatricula) {
                     html +=
-                        '<div class="plan-preview-ok">✓ Con matrícula abonada queda habilitado para consultas desde hoy + 10% OFF en tienda/medicación.</div>';
+                        '<div class="plan-preview-ok">✓ Con matrícula abonada queda habilitado para consultas desde hoy + ' +
+                        descTiendaCfg +
+                        "% OFF en tienda/medicación.</div>";
                 } else if (codigo === "PAGO_UNICO" || codigo === "SOCIO") {
                     html +=
-                        '<div class="plan-preview-tip">💡 <strong>Sugerencia para ofrecer al cliente:</strong> Con <strong>Socio Anual Contado ($4.320/año, 20% OFF)</strong> ahorra <strong>$1.080</strong>, entra <strong>sin carencia</strong> y suma beneficios exclusivos: <strong>15% OFF en cirugías</strong> y <strong>prioridad + 50% OFF en urgencias</strong> (no incluidos en Socio Mensual ni Consulta Particular).</div>';
+                        '<div class="plan-preview-tip">💡 <strong>Sugerencia para ofrecer al cliente:</strong> Con <strong>Socio Anual Contado (' +
+                        fmtEntero(precioAnualCfg) +
+                        "/año, " +
+                        descAnualCfg +
+                        "% OFF)</strong> ahorra <strong>" +
+                        fmtEntero(ahorroAnualCfg) +
+                        "</strong>, entra <strong>sin carencia</strong> y suma beneficios exclusivos: <strong>" +
+                        descCirugiaCfg +
+                        "% OFF en cirugías</strong> y <strong>prioridad + " +
+                        descUrgenciaCfg +
+                        "% OFF en urgencias</strong>.</div>";
                 } else if (esSocio) {
                     html +=
-                        '<div class="plan-preview-ok">✓ Incluye 10% OFF en medicación, alimento y juguetes.</div>';
+                        '<div class="plan-preview-ok">✓ Incluye ' +
+                        descTiendaCfg +
+                        "% OFF en medicación, alimento y juguetes.</div>";
                 }
 
                 box.innerHTML = html;
@@ -150,7 +190,7 @@
         });
     }
 
-    // 2) Cálculo en vivo por rubro (10% tienda/meds, 15% cirugías solo Anual, 50% urgencias solo Anual)
+    // 2) Cálculo en vivo por rubro en caja
     function inicializarCalculadorasCaja() {
         document.querySelectorAll("input[data-caja-calc]").forEach(function (inputEl) {
             const targetId = inputEl.dataset.cajaCalc;
@@ -163,7 +203,8 @@
             const pctTienda = Number(inputEl.dataset.descTiendaPct || inputEl.dataset.descPct || 0);
             const pctCirugia = Number(inputEl.dataset.descCirugiaPct || 0);
             const pctUrgencia = Number(inputEl.dataset.descUrgenciaPct || 0);
-            const motivoBase = inputEl.dataset.sinDescMotivo || "Sin descuento de socio (0%)";
+            const pctTiendaPotencial = Number(inputEl.dataset.tiendaBasePct || 10);
+            const motivoBase = escapeHtml(inputEl.dataset.sinDescMotivo || "Sin descuento de socio (0%)");
 
             function obtenerReglaActual() {
                 const rubro = catSelect ? catSelect.value : (inputEl.dataset.rubro || "Medicación");
@@ -173,7 +214,7 @@
                         pctActivo: pctCirugia,
                         mostrarSim: false,
                         pctPotencial: 0,
-                        etiquetaDesc: "Bonif. Socio Anual Premium — Cirugía 15%",
+                        etiquetaDesc: "Bonif. Socio Anual Premium — Cirugía " + pctCirugia + "%",
                         motivoSin: "Cobro normal sin bonificación en este rubro",
                         textoSim: "",
                     };
@@ -184,7 +225,7 @@
                         pctActivo: pctUrgencia,
                         mostrarSim: false,
                         pctPotencial: 0,
-                        etiquetaDesc: "Bonif. Socio Anual Premium — Urgencia 50%",
+                        etiquetaDesc: "Bonif. Socio Anual Premium — Urgencia " + pctUrgencia + "%",
                         motivoSin: "Cobro normal sin bonificación en este rubro",
                         textoSim: "",
                     };
@@ -192,11 +233,11 @@
                 return {
                     rubro: rubro,
                     pctActivo: pctTienda,
-                    mostrarSim: true,
-                    pctPotencial: 10,
-                    etiquetaDesc: "Desc. Socio 10%",
+                    mostrarSim: pctTiendaPotencial > 0,
+                    pctPotencial: pctTiendaPotencial,
+                    etiquetaDesc: "Desc. Socio " + pctTienda + "%",
                     motivoSin: motivoBase,
-                    textoSim: "Si fuera Socio al día ahorraría 10%",
+                    textoSim: "Si fuera Socio al día ahorraría " + pctTiendaPotencial + "%",
                 };
             }
 
@@ -207,7 +248,7 @@
                     if (regla.pctActivo > 0) {
                         out.innerHTML =
                             '<span class="calc-ok">Bonificación activa (<strong>' +
-                            regla.etiquetaDesc +
+                            escapeHtml(regla.etiquetaDesc) +
                             "</strong>): ingresa el precio de lista para calcular el total automáticamente.</span>";
                     } else {
                         out.innerHTML = '<span class="calc-muted">' + regla.motivoSin + ".</span>";
@@ -224,7 +265,7 @@
                         fmtMoney(lista) +
                         "</strong></span> " +
                         '<span class="calc-desc">' +
-                        regla.etiquetaDesc +
+                        escapeHtml(regla.etiquetaDesc) +
                         ": <strong>-" +
                         fmtMoney(desc) +
                         "</strong></span> " +
@@ -239,7 +280,7 @@
                         fmtMoney(lista) +
                         "</strong></span> " +
                         '<span class="calc-sim">💡 ' +
-                        regla.textoSim +
+                        escapeHtml(regla.textoSim) +
                         ": <strong>" +
                         fmtMoney(ahorroPotencial) +
                         "</strong> (pagaría " +

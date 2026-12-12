@@ -1,0 +1,67 @@
+# Plantilla Nginx con HTTPS / TLS 1.2+ para VetsLAN (sucursales, VPN o pasarelas POS).
+#
+# Uso:
+# 1. Copiar este archivo como nginx/nginx-https.conf y ajustar `server_name` y rutas de certificados.
+# 2. En .env activar HTTPS_ONLY=true (activa cookies Secure y cabecera HSTS).
+# 3. En docker-compose.yml montar este archivo y certificados, y publicar puertos 80/443 (o 8080/8443 en Podman rootless).
+
+server {
+    listen 80;
+    server_name sistema.tuclinica.com.uy;
+
+    server_tokens off;
+
+    # Permitir renovación automática ACME / Let's Encrypt si aplica
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name sistema.tuclinica.com.uy;
+
+    server_tokens off;
+    client_max_body_size 50m;
+
+    # Certificados TLS (Let's Encrypt o CA interna de la clínica)
+    ssl_certificate     /etc/nginx/certs/fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    gzip on;
+    gzip_min_length 512;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+    location /static/ {
+        proxy_pass http://web:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800";
+    }
+
+    location / {
+        proxy_pass http://web:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 180s;
+        proxy_connect_timeout 10s;
+    }
+}

@@ -4,6 +4,10 @@
 .gitignore
 .env
 .env.*
+.venv/
+venv/
+.pytest_cache/
+tests/
 backups/
 __pycache__/
 **/__pycache__/
@@ -12,6 +16,7 @@ __pycache__/
 *.sql.bak
 README.md
 LICENSE
+historial.log
 
 # Los .sql del proyecto si se necesitan (el Dockerfile copia db/ para que la
 # app pueda aplicar el esquema por si misma), pero los respaldos no.

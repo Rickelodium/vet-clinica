@@ -12,9 +12,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/ ./app/
-# El esquema SQL viaja en la imagen para que la aplicacion pueda crear el
-# esquema base por si misma en cada arranque.
+# El esquema SQL y las migraciones Alembic viajan en la imagen
 COPY db/ ./db/
+COPY alembic.ini ./
+COPY alembic/ ./alembic/
 RUN mkdir -p /app/backups && chown -R appuser:appuser /app
 
 USER appuser

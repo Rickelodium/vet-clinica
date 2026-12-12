@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Tarifas y Planes - SUPERADMIN</title>
+    <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
+</head>
+<body class="page-tarifas">
+    <div class="topbar">
+        <div><strong>{{ user.nombre_completo }}</strong> (SUPERADMIN)</div>
+        <div class="topbar-actions">
+            <a href="/admin/usuarios" class="topbar-link">← Volver a Usuarios</a>
+            <form method="post" action="/logout" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit">Cerrar sesión</button>
+            </form>
+        </div>
+    </div>
+
+    <h1>Tarifas, Descuentos y Políticas de Socios</h1>
+    {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+    {% if error %}<div class="err">{{ error }}</div>{% endif %}
+
+    <div class="guide">
+        <strong>Configuración centralizada en base de datos:</strong>
+        Los cambios que guardes aquí se aplican al instante en recepción, caja, descuentos automáticos y alertas de vencimiento, sin reiniciar contenedores ni editar código. Cada modificación queda registrada en el <strong>Registro de Auditoría</strong>.
+    </div>
+
+    <div class="card">
+        <h3>Resumen calculado vigente</h3>
+        <div class="planes-grid">
+            <div class="plan-card">
+                <div class="plan-header">
+                    <strong>Consulta Particular</strong>
+                    <span class="badge unico-ok">Sin afiliación</span>
+                </div>
+                <div class="precio">${{ tarifas.precio_pago_unico | uyu }}</div>
+                <small class="help">Matrícula opcional para Socio Mensual: ${{ tarifas.precio_matricula | uyu }}</small>
+            </div>
+            <div class="plan-card">
+                <div class="plan-header">
+                    <strong>Socio Mensual</strong>
+                    <span class="badge socio-ok">{{ tarifas.descuento_socio_tienda_pct }}% OFF Tienda</span>
+                </div>
+                <div class="precio">${{ tarifas.precio_socio_mensual | uyu }} / mes</div>
+                <small class="help">Cobertura {{ tarifas.dias_cobertura_mensual }}d · Tolerancia hasta el {{ tarifas.dia_tolerancia_mes_siguiente }} · Carencia {{ tarifas.dias_carencia_socio }}d · Baja a los {{ tarifas.dias_baja_impago }}d</small>
+            </div>
+            <div class="plan-card destacado">
+                <div class="plan-header">
+                    <strong>⭐ Socio Anual Premium</strong>
+                    <span class="badge anual">{{ tarifas.descuento_socio_anual_pct }}% OFF Contado</span>
+                </div>
+                <div class="precio">${{ tarifas.precio_socio_anual_contado | uyu }} / año</div>
+                <small class="help">Equiv. ${{ tarifas.precio_socio_anual_mensual | uyu }}/mes (ahorro ${{ tarifas.ahorro_socio_anual_contado | uyu }}) · {{ tarifas.descuento_anual_cirugia_pct }}% cirugías · {{ tarifas.descuento_anual_urgencia_pct }}% urgencias</small>
+            </div>
+        </div>
+        {% if tarifas.actualizado_en %}
+            <p class="help mt-sm mb-0">Última actualización: <strong>{{ tarifas.actualizado_en }}</strong> por <strong>{{ tarifas.actualizado_por or 'SUPERADMIN' }}</strong>.</p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h3>Editar Tarifas y Reglas</h3>
+        <form method="post" action="/admin/tarifas">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <div class="grid">
+                <div class="field">
+                    <label for="precio_pago_unico">Consulta Particular ($ UYU) *</label>
+                    <input id="precio_pago_unico" type="number" step="0.01" min="1" name="precio_pago_unico" value="{{ tarifas.precio_pago_unico }}" required>
+                </div>
+                <div class="field">
+                    <label for="precio_matricula">Matrícula / Consulta inmediata Socio ($ UYU) *</label>
+                    <input id="precio_matricula" type="number" step="0.01" min="0" name="precio_matricula" value="{{ tarifas.precio_matricula }}" required>
+                </div>
+                <div class="field">
+                    <label for="precio_socio_mensual">Cuota Socio Mensual ($ UYU) *</label>
+                    <input id="precio_socio_mensual" type="number" step="0.01" min="1" name="precio_socio_mensual" value="{{ tarifas.precio_socio_mensual }}" required>
+                </div>
+                <div class="field">
+                    <label for="descuento_socio_anual_pct">Descuento Socio Anual Contado (%) *</label>
+                    <input id="descuento_socio_anual_pct" type="number" min="0" max="90" name="descuento_socio_anual_pct" value="{{ tarifas.descuento_socio_anual_pct }}" required>
+                </div>
+                <div class="field">
+                    <label for="descuento_socio_tienda_pct">Descuento Socios Tienda/Med. (%) *</label>
+                    <input id="descuento_socio_tienda_pct" type="number" min="0" max="90" name="descuento_socio_tienda_pct" value="{{ tarifas.descuento_socio_tienda_pct }}" required>
+                </div>
+                <div class="field">
+                    <label for="descuento_anual_cirugia_pct">Descuento Anual en Cirugías (%) *</label>
+                    <input id="descuento_anual_cirugia_pct" type="number" min="0" max="90" name="descuento_anual_cirugia_pct" value="{{ tarifas.descuento_anual_cirugia_pct }}" required>
+                </div>
+                <div class="field">
+                    <label for="descuento_anual_urgencia_pct">Descuento Anual en Urgencias (%) *</label>
+                    <input id="descuento_anual_urgencia_pct" type="number" min="0" max="90" name="descuento_anual_urgencia_pct" value="{{ tarifas.descuento_anual_urgencia_pct }}" required>
+                </div>
+                <div class="field">
+                    <label for="dias_cobertura_mensual">Días cobertura Socio Mensual *</label>
+                    <input id="dias_cobertura_mensual" type="number" min="15" max="60" name="dias_cobertura_mensual" value="{{ tarifas.dias_cobertura_mensual }}" required>
+                </div>
+                <div class="field">
+                    <label for="dias_cobertura_anual">Días cobertura Socio Anual *</label>
+                    <input id="dias_cobertura_anual" type="number" min="300" max="400" name="dias_cobertura_anual" value="{{ tarifas.dias_cobertura_anual }}" required>
+                </div>
+                <div class="field">
+                    <label for="dias_tolerancia_anual">Días tolerancia Socio Anual *</label>
+                    <input id="dias_tolerancia_anual" type="number" min="0" max="60" name="dias_tolerancia_anual" value="{{ tarifas.dias_tolerancia_anual }}" required>
+                </div>
+                <div class="field">
+                    <label for="dia_tolerancia_mes_siguiente">Día tolerancia mes siguiente (1-28) *</label>
+                    <input id="dia_tolerancia_mes_siguiente" type="number" min="1" max="28" name="dia_tolerancia_mes_siguiente" value="{{ tarifas.dia_tolerancia_mes_siguiente }}" required>
+                </div>
+                <div class="field">
+                    <label for="dias_baja_impago">Días sin pago para baja automática *</label>
+                    <input id="dias_baja_impago" type="number" min="31" max="365" name="dias_baja_impago" value="{{ tarifas.dias_baja_impago }}" required>
+                </div>
+                <div class="field">
+                    <label for="dias_carencia_socio">Días de carencia en consultas (altas) *</label>
+                    <input id="dias_carencia_socio" type="number" min="0" max="180" name="dias_carencia_socio" value="{{ tarifas.dias_carencia_socio }}" required>
+                </div>
+                <div class="field">
+                    <label for="permanencia_minima_meses">Permanencia mínima Socio Mensual (meses) *</label>
+                    <input id="permanencia_minima_meses" type="number" min="0" max="36" name="permanencia_minima_meses" value="{{ tarifas.permanencia_minima_meses }}" required>
+                </div>
+            </div>
+
+            <button type="submit" class="mt-lg">Guardar tarifas y políticas</button>
+        </form>
+    </div>
+</body>
+</html>

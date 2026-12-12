@@ -3,68 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <title>Ficha de Paciente - {{ paciente.nombre }}</title>
-    <style>
-        body { font-family: system-ui, sans-serif; max-width: 960px; margin: 1.5rem auto; padding: 0 1rem; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.2rem; border-radius: 8px; margin-bottom: 1.2rem; }
-        .topbar button { background: #dc2626; padding: 0.4rem 0.8rem; font-size: 0.85rem; }
-        .guide { border-left: 4px solid #38bdf8; padding: 0.8rem 1rem; border-radius: 6px; margin-bottom: 1.2rem; font-size: 0.9rem; line-height: 1.4; }
-        .card { border: 1px solid #334155; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; }
-        .alerta { border-left: 4px solid #f59e0b; padding: 0.75rem; margin-top: 0.8rem; border-radius: 4px; }
-        .restringido { border-left: 4px solid #64748b; padding: 1rem; border-radius: 6px; }
-        .entrada { border: 1px solid #334155; border-radius: 6px; padding: 1rem; margin-bottom: 1rem; page-break-inside: avoid; }
-        .field { display: flex; flex-direction: column; }
-        .field label { font-weight: 600; font-size: 0.86rem; margin-bottom: 0.25rem; }
-        .help { font-size: 0.78rem; margin-top: 0.25rem; line-height: 1.3; }
-        input, select, textarea, button { padding: 0.55rem; font-size: 0.95rem; border-radius: 4px; border: 1px solid #475569; width: 100%; box-sizing: border-box; }
-        button { background: #0284c7; color: #fff; border: none; cursor: pointer; width: auto; padding: 0.6rem 1.2rem; font-weight: 600; }
-        .btn-secundario { background: #475569; padding: 0.4rem 0.8rem; font-size: 0.85rem; }
-        .btn-peligro { background: #dc2626; padding: 0.4rem 0.8rem; font-size: 0.85rem; }
-        .btn-imprimir { background: #15803d; }
-        .campo { margin-bottom: 0.9rem; }
-        .filtros { margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
-        .badge { display: inline-block; padding: 0.25rem 0.6rem; border-radius: 12px; font-size: 0.85rem; font-weight: 600; }
-        .socio-ok { background: #d1fae5; color: #065f46; }
-        .unico-ok { background: #dbeafe; color: #1e40af; }
-        .vencido { background: #fee2e2; color: #991b1b; }
-        .devuelto { background: #e9ecef; color: #495057; }
-        .renovar-box { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid #334155; display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap; }
-        .barra-superior { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-        .solo-impresion { display: none; }
-        details.editar-datos { margin-top: 0.8rem; padding-top: 0.6rem; border-top: 1px solid #334155; }
-        details.editar-datos summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
-        .fila-med { display: grid; grid-template-columns: 1fr 2fr 1fr auto; gap: 0.7rem; align-items: end; margin-bottom: 0.7rem; }
-        .grid-venta { display: grid; grid-template-columns: 1fr 2fr 1fr 1fr auto; gap: 0.7rem; align-items: end; }
-        table { width: 100%; border-collapse: collapse; margin-top: 0.7rem; }
-        th, td { padding: 0.65rem; border-bottom: 1px solid #334155; text-align: left; }
-        .msg, .err { padding: 0.75rem; border-radius: 5px; margin-bottom: 1rem; }
-        @media (max-width: 780px) { .grid-venta { grid-template-columns: 1fr; } }
-
-        @media print {
-            body { margin: 0; padding: 0; max-width: 100%; font-size: 12pt; }
-            .no-imprimir { display: none !important; }
-            .solo-impresion { display: block !important; }
-            .card { background: #fff; border: 1px solid #999; }
-            .aviso-ley {
-                margin-top: 2rem;
-                padding: 0.9rem;
-                border: 1px solid #333;
-                background: #f4f4f4;
-                color: #000;
-                font-size: 10pt;
-                line-height: 1.4;
-                page-break-inside: avoid;
-            }
-        }
-    </style>
     <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
 </head>
-<body>
+<body class="page-paciente">
     <div class="topbar no-imprimir">
         <div>
             <strong>{{ user.nombre_completo }}</strong>
             ({{ 'Veterinario' if user.rol == 'VET' else 'Administrativo' }})
         </div>
-        <form method="post" action="/logout" style="margin: 0;">
+        <form method="post" action="/logout" class="m-0">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button type="submit">Cerrar sesión</button>
         </form>
@@ -73,7 +20,7 @@
     <div class="barra-superior no-imprimir">
         <a href="/">← Volver al buscador</a>
         {% if user.rol == 'VET' %}
-            <button type="button" class="btn-imprimir" onclick="window.print()">Imprimir Historia Clínica</button>
+            <button type="button" class="btn-imprimir" data-action="print">Imprimir Historia Clínica</button>
         {% endif %}
     </div>
 
@@ -100,8 +47,17 @@
             <strong>Teléfono:</strong> {{ paciente.telefono }}
         </p>
 
+        {% if user.rol == 'ADMIN' and otras_mascotas %}
+            <p class="otras-mascotas">
+                <strong>Otras mascotas de este propietario:</strong>
+                {% for om in otras_mascotas %}
+                    <a href="/paciente/{{ om.id }}">{{ om.nombre }} ({{ om.especie }})</a>{% if not loop.last %}, {% endif %}
+                {% endfor %}
+            </p>
+        {% endif %}
+
         {% if user.rol == 'ADMIN' and plan_info %}
-            <p style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+            <p class="estado-badges">
                 <strong>Estado del plan:</strong>
                 {% if plan_info.es_socio %}
                     {% if plan_info.estado == 'AL_DIA' %}
@@ -111,7 +67,7 @@
                     {% elif plan_info.estado == 'MOROSO' %}
                         <span class="badge vencido">{{ plan_info.plan_nombre }} — Cuota vencida (baja automática en {{ plan_info.dias_para_baja }} días)</span>
                     {% else %}
-                        <span class="badge baja">DADO DE BAJA — +60 días sin pago ({{ plan_info.dias_desde_pago }} días desde último pago)</span>
+                        <span class="badge baja">DADO DE BAJA — +{{ tarifas.dias_baja_impago }} días sin pago ({{ plan_info.dias_desde_pago }} días desde último pago)</span>
                     {% endif %}
                     {% if plan_info.en_carencia %}
                         <span class="badge carencia">Carencia en consultas hasta {{ plan_info.fecha_fin_carencia.strftime('%d/%m/%Y') }} ({{ plan_info.dias_carencia_restantes }}d)</span>
@@ -121,20 +77,20 @@
                 {% endif %}
 
                 {% if plan_info.tiene_descuento_tienda %}
-                    <span class="badge desc-activo">✓ 10% OFF Tienda/Med.</span>
+                    <span class="badge desc-activo">✓ {{ plan_info.descuento_tienda_pct }}% OFF Tienda/Med.</span>
                 {% else %}
-                    <span class="badge desc-inactivo">✕ Sin 10% OFF de socio</span>
+                    <span class="badge desc-inactivo">✕ Sin {{ tarifas.descuento_socio_tienda_pct }}% OFF de socio</span>
                 {% endif %}
 
                 {% if plan_info.tiene_descuento_cirugia %}
                     <span class="badge anual">⭐ SOCIO ANUAL PREMIUM</span>
-                    <span class="badge cirugia-ok">✓ 15% OFF Cirugías</span>
+                    <span class="badge cirugia-ok">✓ {{ plan_info.descuento_cirugia_pct }}% OFF Cirugías</span>
                 {% endif %}
                 {% if plan_info.prioridad_urgencia %}
-                    <span class="badge prioridad-urg">⚡ PRIORIDAD EN URGENCIAS (50% OFF)</span>
+                    <span class="badge prioridad-urg">⚡ PRIORIDAD EN URGENCIAS ({{ plan_info.descuento_urgencia_pct }}% OFF)</span>
                 {% endif %}
             </p>
-            <p class="help" style="margin-top: -0.4rem;">
+            <p class="help">
                 Último pago registrado: <strong>{{ paciente.fecha_ultimo_pago }}</strong>
                 {% if plan_info.es_socio %}
                     | Cobertura hasta: <strong>{{ plan_info.fin_cobertura.strftime('%d/%m/%Y') }}</strong>
@@ -145,38 +101,38 @@
             {% if plan_info.en_carencia %}
                 <div class="alerta-tolerancia">
                     <strong>Período de carencia en consultas (faltan {{ plan_info.dias_carencia_restantes }} días, habilitado desde {{ plan_info.fecha_fin_carencia.strftime('%d/%m/%Y') }}):</strong>
-                    El socio ya disfruta del <strong>10% OFF en medicación, alimento y juguetes</strong> desde el primer día. Si necesita atenderse en consultorio hoy, puede abonar la matrícula/consulta ($1.600) abajo o pasar a <strong>Socio Anual Contado ($4.320, sin carencia)</strong>.
+                    El socio ya disfruta del <strong>{{ tarifas.descuento_socio_tienda_pct }}% OFF en medicación, alimento y juguetes</strong> desde el primer día. Si necesita atenderse en consultorio hoy, puede abonar la matrícula/consulta (${{ tarifas.precio_matricula | uyu }}) abajo o pasar a <strong>Socio Anual Contado (${{ tarifas.precio_socio_anual_contado | uyu }}, sin carencia)</strong>.
                 </div>
             {% endif %}
 
             {% if plan_info.estado == 'BAJA' %}
                 <div class="alerta-baja">
-                    <strong>Socio dado de baja automáticamente por superar 60 días sin pago:</strong>
-                    Actualmente no cuenta con el 10% de descuento ni beneficios de socio.<br>
+                    <strong>Socio dado de baja automáticamente por superar {{ tarifas.dias_baja_impago }} días sin pago:</strong>
+                    Actualmente no cuenta con el {{ tarifas.descuento_socio_tienda_pct }}% de descuento ni beneficios de socio.<br>
                     <strong>Para recuperar todos sus derechos hoy:</strong> debe abonar
-                    <strong>{{ plan_info.cuotas_adeudadas }} cuota{{ '' if plan_info.cuotas_adeudadas == 1 else 's' }} adeudada{{ '' if plan_info.cuotas_adeudadas == 1 else 's' }} (${{ "{:,}".format(plan_info.monto_deuda).replace(",", ".") }})</strong>
+                    <strong>{{ plan_info.cuotas_adeudadas }} cuota{{ '' if plan_info.cuotas_adeudadas == 1 else 's' }} adeudada{{ '' if plan_info.cuotas_adeudadas == 1 else 's' }} (${{ plan_info.monto_deuda | uyu }})</strong>
                     + <strong>el mes/plan en curso</strong>. El total exacto aparece calculado abajo al elegir el plan.
                 </div>
             {% elif plan_info.estado == 'TOLERANCIA' %}
                 <div class="alerta-tolerancia">
                     <strong>Período de tolerancia activo (hasta el {{ plan_info.fin_tolerancia.strftime('%d/%m/%Y') }}):</strong>
-                    El socio aún conserva su <strong>10% OFF</strong>. Conviene recordarle renovar su cuota de <strong>${{ "{:,}".format(plan_info.tarifa).replace(",", ".") }}</strong> antes de esa fecha para no pasar a mora.
+                    El socio aún conserva su <strong>{{ tarifas.descuento_socio_tienda_pct }}% OFF</strong>. Conviene recordarle renovar su cuota de <strong>${{ plan_info.tarifa | uyu }}</strong> antes de esa fecha para no pasar a mora.
                 </div>
             {% endif %}
 
             {% if plan_info.tipo_cliente in ('PAGO_UNICO', 'SOCIO') %}
                 <div class="tip-anual">
-                    💡 <strong>Instrucción para ofrecer al cliente (Socio Anual Contado — 20% OFF + Beneficios Exclusivos):</strong><br>
-                    Pagando <strong>12 meses al contado</strong> abona <strong>$4.320/año</strong> en vez de $5.400 (ahorra <strong>$1.080</strong>, equiv. $360/mes), entra <strong>sin carencia</strong> y obtiene beneficios que <strong>NO tiene ni el Particular ni el Socio Mensual</strong>:
-                    <strong>15% OFF en cirugías</strong> (castración, etc.), <strong>⚡ prioridad de atención y 50% OFF en urgencias</strong>, además del <strong>10% OFF</strong> en medicación, alimento y juguetes.
+                    💡 <strong>Instrucción para ofrecer al cliente (Socio Anual Contado — {{ tarifas.descuento_socio_anual_pct }}% OFF + Beneficios Exclusivos):</strong><br>
+                    Pagando <strong>12 meses al contado</strong> abona <strong>${{ tarifas.precio_socio_anual_contado | uyu }}/año</strong> en vez de ${{ tarifas.precio_socio_anual_sin_desc | uyu }} (ahorra <strong>${{ tarifas.ahorro_socio_anual_contado | uyu }}</strong>, equiv. ${{ tarifas.precio_socio_anual_mensual | uyu }}/mes), entra <strong>sin carencia</strong> y obtiene beneficios exclusivos:
+                    <strong>{{ tarifas.descuento_anual_cirugia_pct }}% OFF en cirugías</strong>, <strong>⚡ prioridad de atención y {{ tarifas.descuento_anual_urgencia_pct }}% OFF en urgencias</strong>, además del <strong>{{ tarifas.descuento_socio_tienda_pct }}% OFF</strong> en medicación, alimento y juguetes.
                 </div>
             {% endif %}
 
-            <form method="post" action="/propietario/{{ paciente.propietario_id }}/renovar" style="margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px solid #334155;">
+            <form method="post" action="/propietario/{{ paciente.propietario_id }}/renovar" class="section-divider">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
-                <div style="display: flex; gap: 0.7rem; align-items: flex-end; flex-wrap: wrap;">
-                    <div class="field" style="flex: 1; min-width: 280px;">
+                <div class="row-end">
+                    <div class="field flex-1 min-w-280">
                         <label for="tipo_cliente">{{ 'Plan para reactivar socio / cambiar modalidad' if plan_info.estado == 'BAJA' else 'Renovar plan / registrar consulta o cambio' }}</label>
                         <select
                             id="tipo_cliente"
@@ -185,6 +141,12 @@
                             data-submit-btn="btn-renovar-plan"
                             data-matricula-wrap="wrap-matricula-renovar"
                             data-matricula-check="check-matricula-renovar"
+                            data-anual-precio="{{ tarifas.precio_socio_anual_contado }}"
+                            data-anual-ahorro="{{ tarifas.ahorro_socio_anual_contado }}"
+                            data-anual-desc-pct="{{ tarifas.descuento_socio_anual_pct }}"
+                            data-tienda-desc-pct="{{ tarifas.descuento_socio_tienda_pct }}"
+                            data-cirugia-desc-pct="{{ tarifas.descuento_anual_cirugia_pct }}"
+                            data-urgencia-desc-pct="{{ tarifas.descuento_anual_urgencia_pct }}"
                         >
                             {% for codigo in ('SOCIO', 'SOCIO_ANUAL_CONTADO', 'PAGO_UNICO') %}
                                 {% set opt_cobro = cobro_opciones[codigo] %}
@@ -202,12 +164,12 @@
                                     data-desc-monto="{{ opt_cobro.descuento_monto }}"
                                     data-monto-total="{{ opt_cobro.monto_total }}"
                                     data-permite-matricula="{{ '1' if puede_mat else '0' }}"
-                                    data-precio-matricula="1600"
+                                    data-precio-matricula="{{ tarifas.precio_matricula }}"
                                     data-cobertura="{{ opt_cat.cobertura }}"
                                     data-beneficio="{{ opt_cat.beneficio_tienda }}"
                                     data-es-socio="{{ '1' if codigo != 'PAGO_UNICO' else '0' }}"
                                 >
-                                    {{ opt_cat.nombre }} — ${{ "{:,}".format(opt_cobro.monto_total).replace(",", ".") }}{% if opt_cobro.tipo_movimiento == 'REACTIVACION' %} (incl. deuda ${{ "{:,}".format(opt_cobro.monto_deuda).replace(",", ".") }}){% elif opt_cobro.descuento_pct > 0 %} (20% OFF){% endif %}
+                                    {{ opt_cat.nombre }} — ${{ opt_cobro.monto_total | uyu }}{% if opt_cobro.tipo_movimiento == 'REACTIVACION' %} (incl. deuda ${{ opt_cobro.monto_deuda | uyu }}){% elif opt_cobro.descuento_pct > 0 %} ({{ opt_cobro.descuento_pct }}% OFF){% endif %}
                                 </option>
                             {% endfor %}
                         </select>
@@ -216,16 +178,38 @@
                 </div>
                 <label id="wrap-matricula-renovar" class="matricula-box" for="check-matricula-renovar">
                     <input id="check-matricula-renovar" type="checkbox" name="incluir_matricula" value="1">
-                    <span><strong>Incluir matrícula / consulta inmediata hoy (+$1.600)</strong> — Elimina la carencia de 30 días en consultas.</span>
+                    <span><strong>Incluir matrícula / consulta inmediata hoy (+${{ tarifas.precio_matricula | uyu }})</strong> — Elimina la carencia de {{ tarifas.dias_carencia_socio }} días en consultas.</span>
                 </label>
                 <div id="preview-plan-renovar" class="plan-preview-box"></div>
             </form>
 
             <details class="editar-datos">
-                <summary>Editar datos del paciente / propietario</summary>
-                <form method="post" action="/paciente/{{ paciente.id }}/editar" style="margin-top: 0.9rem;">
+                <summary>+ Agregar otra mascota a este propietario (sin modificar plan ni cobrar alta)</summary>
+                <form method="post" action="/propietario/{{ paciente.propietario_id }}/nueva-mascota" class="mt-md">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem;" class="campo">
+                    <div class="grid-3 campo">
+                        <div class="field">
+                            <label for="nueva_mascota_nombre">Nombre de la mascota *</label>
+                            <input id="nueva_mascota_nombre" type="text" name="nombre" placeholder="Ej: Toby" maxlength="80" required>
+                        </div>
+                        <div class="field">
+                            <label for="nueva_mascota_especie">Especie *</label>
+                            <input id="nueva_mascota_especie" type="text" name="especie" placeholder="Ej: Perro, Gato..." minlength="2" maxlength="50" required>
+                        </div>
+                        <div class="field">
+                            <label for="nueva_mascota_raza">Raza (opcional)</label>
+                            <input id="nueva_mascota_raza" type="text" name="raza" placeholder="Mestizo" maxlength="80">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-ok">Agregar mascota al propietario</button>
+                </form>
+            </details>
+
+            <details class="editar-datos">
+                <summary>Editar datos del paciente / propietario</summary>
+                <form method="post" action="/paciente/{{ paciente.id }}/editar" class="mt-md">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <div class="grid-3 campo">
                         <div class="field">
                             <label for="edit_dueno">Nombre del propietario *</label>
                             <input id="edit_dueno" type="text" name="dueno_nombre" value="{{ paciente.dueno }}" minlength="2" maxlength="120" required>
@@ -239,7 +223,7 @@
                             <input id="edit_telefono" type="text" name="dueno_telefono" value="{{ paciente.telefono }}" minlength="4" maxlength="30" required>
                         </div>
                     </div>
-                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem;" class="campo">
+                    <div class="grid-3 campo">
                         <div class="field">
                             <label for="edit_nombre">Nombre de la mascota *</label>
                             <input id="edit_nombre" type="text" name="nombre" value="{{ paciente.nombre }}" maxlength="80" required>
@@ -260,14 +244,14 @@
 
         {% if user.rol == 'VET' %}
             {% if paciente.prioridad_urgencia %}
-                <p style="margin-top: 0.4rem;"><span class="badge prioridad-urg">⚡ PRIORIDAD EN URGENCIAS — Atención preferencial antes que no socios</span></p>
+                <p class="mt-sm"><span class="badge prioridad-urg">⚡ PRIORIDAD EN URGENCIAS — Atención preferencial antes que no socios</span></p>
             {% endif %}
             {% if paciente.alergias_notas %}
                 <div class="alerta"><strong>Alerta médica:</strong> {{ paciente.alergias_notas }}</div>
             {% endif %}
             <form method="post" action="/paciente/{{ paciente.id }}/alerta" class="renovar-box no-imprimir">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div class="field" style="flex: 1;">
+                <div class="field flex-1">
                     <label for="alergias_notas">Alerta médica / Alergias importantes</label>
                     <input id="alergias_notas" type="text" name="alergias_notas" maxlength="255" value="{{ paciente.alergias_notas }}" placeholder="Ej: Alérgico a penicilina / Carácter nervioso">
                     <small class="help">Esta nota aparecerá destacada en amarillo cada vez que se abra la ficha.</small>
@@ -282,7 +266,7 @@
             <h2>Nueva Evolución Clínica</h2>
             <form method="post" action="/paciente/{{ paciente.id }}/historia">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div style="display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.9rem;" class="campo">
+                <div class="grid-hist campo">
                     <div class="field">
                         <label for="fecha_consulta">Fecha de consulta *</label>
                         <input id="fecha_consulta" type="date" name="fecha_consulta" value="{{ hoy }}" required>
@@ -350,19 +334,19 @@
                     </div>
                 </div>
 
-                <div style="display: flex; gap: 0.7rem; align-items: center; flex-wrap: wrap; margin-top: 0.5rem;">
-                    <button type="button" id="btn-agregar-med" class="btn-secundario" onclick="agregarFilaMedicamento()">+ Agregar otro medicamento (máx. 5)</button>
+                <div class="row mt-sm">
+                    <button type="button" id="btn-agregar-med" class="btn-secundario">+ Agregar otro medicamento (máx. 5)</button>
                     <button type="submit">Registrar suministros</button>
                 </div>
             </form>
 
             {% if suministros %}
-                <div style="margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid #334155;">
+                <div class="section-divider">
                     <strong>Últimos medicamentos suministrados:</strong>
-                    <div style="margin-top: 0.6rem;">
+                    <div class="mt-sm">
                         {% for s in suministros %}
-                        <div class="entrada" style="padding: 0.7rem 1rem;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                        <div class="entrada entrada-compacta">
+                            <div class="row-between">
                                 <div>
                                     {% if s.estado == 'PENDIENTE' %}
                                         <span class="badge vencido">PENDIENTE EN CAJA</span>
@@ -375,7 +359,7 @@
                                     <br><small>{{ s.fecha_suministro.strftime('%Y-%m-%d %H:%M') }} por {{ s.veterinario_nombre }}</small>
                                 </div>
                                 {% if s.estado == 'PENDIENTE' %}
-                                    <form method="post" action="/medicamento/{{ s.id }}/eliminar" style="margin: 0;" data-confirm="¿Eliminar este suministro pendiente?" onsubmit="return confirm(this.dataset.confirm);">
+                                    <form method="post" action="/medicamento/{{ s.id }}/eliminar" class="m-0" data-confirm="¿Eliminar este suministro pendiente?">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                         <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
                                         <button type="submit" class="btn-peligro">Eliminar</button>
@@ -386,10 +370,10 @@
                             {% if s.estado == 'PENDIENTE' %}
                                 <details class="editar-datos">
                                     <summary>Editar suministro</summary>
-                                    <form method="post" action="/medicamento/{{ s.id }}/editar" style="margin-top: 0.6rem;">
+                                    <form method="post" action="/medicamento/{{ s.id }}/editar" class="mt-sm">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                         <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
-                                        <div style="display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 0.6rem;" class="campo">
+                                        <div class="grid-med-edit campo">
                                             <select name="tipo" required>
                                                 <option value="Inyección" {% if s.tipo == 'Inyección' %}selected{% endif %}>Inyección</option>
                                                 <option value="Pastillas" {% if s.tipo == 'Pastillas' %}selected{% endif %}>Pastillas</option>
@@ -442,10 +426,10 @@
 
             <details class="editar-datos no-imprimir">
                 <summary>Editar evolución</summary>
-                <form method="post" action="/historia/{{ h.id }}/editar" style="margin-top: 0.8rem;">
+                <form method="post" action="/historia/{{ h.id }}/editar" class="mt-md">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
-                    <div style="display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.8rem;" class="campo">
+                    <div class="grid-hist campo">
                         <div class="field">
                             <label>Fecha *</label>
                             <input type="date" name="fecha_consulta" value="{{ h.fecha_consulta }}" required>
@@ -486,58 +470,15 @@
             <strong>Ley N° 18.471</strong> y su normativa reglamentaria sobre tenencia responsable de animales.<br>
             <small>Fecha de emisión: {{ hoy }}</small>
         </div>
-
-        <script>
-            function agregarFilaMedicamento() {
-                const contenedor = document.getElementById("contenedor-medicamentos");
-                const filas = contenedor.querySelectorAll(".fila-med");
-                if (filas.length >= 5) return;
-
-                const fila = document.createElement("div");
-                fila.className = "fila-med";
-                fila.innerHTML = `
-                    <div class="field">
-                        <select name="tipo" required>
-                            <option value="Inyección">Inyección</option>
-                            <option value="Pastillas">Pastillas</option>
-                            <option value="Cirugía">Cirugía (castración, etc.)</option>
-                            <option value="Urgencia">Urgencia</option>
-                            <option value="Otro">Otro</option>
-                        </select>
-                    </div>
-                    <div class="field">
-                        <input type="text" name="medicamento" maxlength="150" placeholder="Ej: Vacuna Antirrábica, Amoxicilina..." required>
-                    </div>
-                    <div class="field">
-                        <input type="text" name="cantidad" maxlength="80" placeholder="Ej: 1 dosis, 10 pastillas" required>
-                    </div>
-                    <button type="button" class="btn-peligro" onclick="quitarFilaMedicamento(this)">Quitar</button>
-                `;
-                contenedor.appendChild(fila);
-                actualizarBotonAgregar();
-            }
-
-            function quitarFilaMedicamento(btn) {
-                btn.closest(".fila-med").remove();
-                actualizarBotonAgregar();
-            }
-
-            function actualizarBotonAgregar() {
-                const filas = document.querySelectorAll("#contenedor-medicamentos .fila-med").length;
-                const btn = document.getElementById("btn-agregar-med");
-                btn.disabled = filas >= 5;
-                btn.style.opacity = filas >= 5 ? "0.5" : "1";
-            }
-        </script>
     {% else %}
         <div class="card">
             <h2>Medicamentos y Procedimientos a Abonar en Caja (Enviados por Consultorio)</h2>
-            <p class="help" style="margin-top: 0;">
+            <p class="help mt-0">
                 Ingresa siempre el <strong>precio de lista</strong> de lo enviado por el veterinario (medicación, cirugías, urgencias).
                 {% if plan_info and plan_info.tiene_descuento_cirugia %}
-                    <strong>⭐ Socio Anual Premium activo:</strong> se aplica automáticamente <strong>10% OFF</strong> en medicación, <strong>15% OFF</strong> en cirugías y <strong>50% OFF</strong> en urgencias.
+                    <strong>⭐ Socio Anual Premium activo:</strong> se aplica automáticamente <strong>{{ plan_info.descuento_tienda_pct }}% OFF</strong> en medicación, <strong>{{ plan_info.descuento_cirugia_pct }}% OFF</strong> en cirugías y <strong>{{ plan_info.descuento_urgencia_pct }}% OFF</strong> en urgencias.
                 {% elif plan_info and plan_info.tiene_descuento_tienda %}
-                    <strong>Socio Mensual activo:</strong> se aplica automáticamente <strong>10% OFF</strong> en medicación.
+                    <strong>Socio Mensual activo:</strong> se aplica automáticamente <strong>{{ plan_info.descuento_tienda_pct }}% OFF</strong> en medicación.
                 {% else %}
                     Sin descuentos de socio activos (cobro a precio de lista).
                 {% endif %}
@@ -546,7 +487,7 @@
             {% if pendientes %}
                 {% for s in pendientes %}
                 <div class="entrada">
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem;">
+                    <div class="row-between">
                         <div>
                             <span class="badge vencido">PENDIENTE</span>
                             {% if s.tipo == 'Cirugía' %}
@@ -557,7 +498,7 @@
                             <strong>[{{ s.tipo }}] {{ s.medicamento }}</strong> — {{ s.cantidad }}<br>
                             <small>Registrado el {{ s.fecha_suministro.strftime('%Y-%m-%d %H:%M') }} por {{ s.veterinario_nombre }}</small>
                         </div>
-                        <form method="post" action="/medicamento/{{ s.id }}/cobrar" style="display: flex; gap: 0.5rem; align-items: center; margin: 0;">
+                        <form method="post" action="/medicamento/{{ s.id }}/cobrar" class="row-sm m-0">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
                             <input
@@ -568,12 +509,13 @@
                                 placeholder="Precio lista ($)"
                                 data-caja-calc="calc-pend-{{ s.id }}"
                                 data-rubro="{{ s.tipo }}"
+                                data-tienda-base-pct="{{ tarifas.descuento_socio_tienda_pct }}"
                                 data-desc-tienda-pct="{{ plan_info.descuento_tienda_pct if plan_info else 0 }}"
                                 data-desc-cirugia-pct="{{ plan_info.descuento_cirugia_pct if plan_info else 0 }}"
                                 data-desc-urgencia-pct="{{ plan_info.descuento_urgencia_pct if plan_info else 0 }}"
-                                data-sin-desc-motivo="{{ 'Socio en mora o baja: sin 10% OFF hasta regularizar' if (plan_info and plan_info.es_socio) else 'Cliente Particular: sin 10% OFF' }}"
+                                data-sin-desc-motivo="{{ 'Socio en mora o baja: sin descuento hasta regularizar' if (plan_info and plan_info.es_socio) else 'Cliente Particular: sin descuento de socio' }}"
                                 required
-                                style="width: 145px;"
+                                class="w-145"
                             >
                             <button type="submit">Cobrar</button>
                         </form>
@@ -588,10 +530,10 @@
 
         <div class="card">
             <h2>Venta en Mostrador (Ración / Alimento, Juguetes y Accesorios)</h2>
-            <p class="help" style="margin-top: 0;">
+            <p class="help mt-0">
                 Solo productos de mostrador que <strong>no</strong> realiza el veterinario (las cirugías, urgencias y medicamentos clínicos se cobran arriba al ser enviados desde consultorio).
                 {% if plan_info and plan_info.tiene_descuento_tienda %}
-                    <strong>Socio activo:</strong> se descuenta automáticamente <strong>10% OFF</strong> al ingresar el precio de lista.
+                    <strong>Socio activo:</strong> se descuenta automáticamente <strong>{{ plan_info.descuento_tienda_pct }}% OFF</strong> al ingresar el precio de lista.
                 {% endif %}
             </p>
             <form method="post" action="/paciente/{{ paciente.id }}/venta-mostrador">
@@ -624,8 +566,9 @@
                             placeholder="Ej: 1500"
                             data-caja-calc="calc-mostrador"
                             data-categoria-select="venta_categoria"
+                            data-tienda-base-pct="{{ tarifas.descuento_socio_tienda_pct }}"
                             data-desc-tienda-pct="{{ plan_info.descuento_tienda_pct if plan_info else 0 }}"
-                            data-sin-desc-motivo="{{ 'Socio en mora o baja: sin 10% OFF hasta regularizar' if (plan_info and plan_info.es_socio) else 'Cliente Particular: sin 10% OFF' }}"
+                            data-sin-desc-motivo="{{ 'Socio en mora o baja: sin descuento hasta regularizar' if (plan_info and plan_info.es_socio) else 'Cliente Particular: sin descuento de socio' }}"
                             required
                         >
                     </div>
@@ -636,35 +579,38 @@
 
             {% set historial = suministros | rejectattr('estado', 'equalto', 'PENDIENTE') | list %}
             {% if historial %}
-                <div style="margin-top: 1.2rem; padding-top: 0.9rem; border-top: 1px solid #334155;">
+                <div class="section-divider">
                     <strong>Historial de Caja (Consultorio y Mostrador — cobrados y devueltos):</strong>
-                    <div style="margin-top: 0.6rem;">
+                    <div class="mt-sm">
                         {% for s in historial %}
-                        <div class="entrada" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem; padding: 0.7rem 1rem;">
+                        <div class="entrada entrada-compacta row-between">
                             <div>
                                 {% if s.estado == 'COBRADO' %}
-                                    <span class="badge socio-ok">COBRADO ${{ "%.2f"|format(s.monto) }}</span>
+                                    <span class="badge socio-ok">COBRADO ${{ s.monto | uyu_dec }}</span>
                                 {% else %}
-                                    <span class="badge devuelto">DEVUELTO ${{ "%.2f"|format(s.monto) }}</span>
+                                    <span class="badge devuelto">DEVUELTO ${{ s.monto | uyu_dec }}</span>
                                 {% endif %}
                                 {% if s.origen == 'MOSTRADOR' %}
                                     <span class="badge unico-ok">MOSTRADOR</span>
                                 {% endif %}
                                 {% if s.descuento_pct and s.descuento_pct > 0 %}
-                                    <span class="badge desc-activo">{{ s.descuento_pct }}% OFF (-${{ "%.2f"|format(s.descuento_monto) }})</span>
+                                    <span class="badge desc-activo">{{ s.descuento_pct }}% OFF (-${{ s.descuento_monto | uyu_dec }})</span>
                                 {% endif %}
                                 <strong>[{{ s.tipo }}] {{ s.medicamento }}</strong> ({{ s.cantidad }})<br>
                                 <small>
                                     {% if s.precio_lista is not none and s.descuento_pct and s.descuento_pct > 0 %}
-                                        Lista: ${{ "%.2f"|format(s.precio_lista) }} → Final: ${{ "%.2f"|format(s.monto) }} |
+                                        Lista: ${{ s.precio_lista | uyu_dec }} → Final: ${{ s.monto | uyu_dec }} |
                                     {% endif %}
-                                    {% if s.estado == 'COBRADO' %}Cobrado{% else %}Devuelto{% endif %}
-                                    el {{ s.fecha_cobro.strftime('%Y-%m-%d %H:%M') }} por {{ s.cobrado_por }}
+                                    Cobrado el {{ s.fecha_cobro.strftime('%Y-%m-%d %H:%M') }}
+                                    {% if s.actualizado_en %}
+                                        | {{ 'Devuelto' if s.estado == 'DEVUELTO' else 'Corregido' }} el {{ s.actualizado_en.strftime('%Y-%m-%d %H:%M') }}
+                                    {% endif %}
+                                    por {{ s.cobrado_por }}
                                 </small>
                             </div>
                             {% if s.estado == 'COBRADO' %}
-                                <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
-                                    <form method="post" action="/medicamento/{{ s.id }}/editar-cobro" style="display: flex; gap: 0.4rem; align-items: center; margin: 0;">
+                                <div class="row-sm">
+                                    <form method="post" action="/medicamento/{{ s.id }}/editar-cobro" class="row-sm m-0">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                         <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
                                         <input
@@ -675,11 +621,11 @@
                                             value="{{ s.precio_lista if s.precio_lista is not none else s.monto }}"
                                             title="Precio de lista ({{ s.descuento_pct or 0 }}% OFF aplicado)"
                                             required
-                                            style="width: 110px;"
+                                            class="w-110"
                                         >
                                         <button type="submit" class="btn-secundario">Corregir lista</button>
                                     </form>
-                                    <form method="post" action="/medicamento/{{ s.id }}/devolver" style="margin: 0;" data-confirm="¿Confirmas la devolución de ${{ '%.2f'|format(s.monto) }} al cliente?" onsubmit="return confirm(this.dataset.confirm);">
+                                    <form method="post" action="/medicamento/{{ s.id }}/devolver" class="m-0" data-confirm="¿Confirmas la devolución de ${{ s.monto | uyu_dec }} al cliente?">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                         <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
                                         <button type="submit" class="btn-peligro">Devolver</button>
@@ -693,10 +639,10 @@
             {% endif %}
         </div>
 
-        <div class="card">
+        <div class="card card-scroll">
             <h2>Historial de Pagos de Cuotas y Planes</h2>
             {% if pagos_planes %}
-                <table style="width: 100%; border-collapse: collapse; margin-top: 0.5rem;">
+                <table class="mt-sm">
                     <thead>
                         <tr>
                             <th>Fecha</th>
@@ -724,22 +670,22 @@
                             <td>
                                 <small>
                                     {% if pp.cuotas_deuda > 0 %}
-                                        Deuda ({{ pp.cuotas_deuda }}c): ${{ "%.0f"|format(pp.monto_deuda) }} + Plan: ${{ "%.0f"|format(pp.monto_plan) }}
+                                        Deuda ({{ pp.cuotas_deuda }}c): ${{ pp.monto_deuda | uyu }} + Plan: ${{ pp.monto_plan | uyu }}
                                     {% elif pp.descuento_pct > 0 %}
-                                        Bonif. {{ pp.descuento_pct }}% (-${{ "%.0f"|format(pp.descuento_monto) }})
+                                        Bonif. {{ pp.descuento_pct }}% (-${{ pp.descuento_monto | uyu }})
                                     {% else %}
                                         {{ pp.detalle }}
                                     {% endif %}
                                 </small>
                             </td>
-                            <td><strong>${{ "%.0f"|format(pp.monto_total) }}</strong></td>
+                            <td><strong>${{ pp.monto_total | uyu }}</strong></td>
                             <td><small>{{ pp.cobrado_por }}</small></td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             {% else %}
-                <p class="help" style="margin-bottom: 0;">Aún no se registraron movimientos de pagos de cuotas/planes para este propietario desde la activación del historial.</p>
+                <p class="help mb-0">Aún no se registraron movimientos de pagos de cuotas/planes para este propietario desde la activación del historial.</p>
             {% endif %}
         </div>
 
@@ -749,5 +695,7 @@
 
         <script src="/static/caja_descuentos.js?v={{ asset_v }}" defer></script>
     {% endif %}
+
+    <script src="/static/app.js?v={{ asset_v }}" defer></script>
 </body>
 </html>

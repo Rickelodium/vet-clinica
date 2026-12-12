@@ -3,36 +3,6 @@
 <head>
     <meta charset="UTF-8">
     <title>Panel de Administración de Roles</title>
-    <style>
-        body { font-family: system-ui, sans-serif; margin: 0; padding: 1.5rem 1rem; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 1.2rem; border-radius: 8px; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 0.8rem; }
-        .topbar-actions { display: flex; align-items: center; gap: 0.7rem; }
-        .btn-topbar-sec { background: #1e3a5f; color: #e2e8f0; padding: 0.42rem 0.85rem; border-radius: 4px; text-decoration: none; font-size: 0.88rem; font-weight: 600; border: 1px solid #3b82f6; }
-        .btn-topbar-sec:hover { background: #254b7a; }
-        .topbar button { background: #dc2626; padding: 0.45rem 0.85rem; border: none; color: #fff; border-radius: 4px; cursor: pointer; font-size: 0.88rem; font-weight: 600; }
-        .header-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
-        .header-row h1 { margin: 0; }
-        .btn-auditoria { background: #15803d; color: #fff; padding: 0.65rem 1.2rem; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 0.95rem; display: inline-block; border: 1px solid #22c55e; }
-        .btn-auditoria:hover { opacity: 0.92; }
-        .guide { padding: 0.9rem 1.1rem; border-radius: 6px; margin-bottom: 1.5rem; font-size: 0.92rem; border-left: 4px solid #38bdf8; }
-        .card { border: 1px solid #334155; border-radius: 8px; padding: 1.2rem; margin-bottom: 1.5rem; overflow-x: auto; }
-        .card h3 { margin-top: 0; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; }
-        .field { display: flex; flex-direction: column; }
-        .field label { font-weight: 600; font-size: 0.88rem; margin-bottom: 0.3rem; }
-        .help { font-size: 0.78rem; margin-top: 0.25rem; line-height: 1.3; }
-        input, select, button { padding: 0.5rem; border-radius: 4px; border: 1px solid #475569; }
-        button { background: #0284c7; color: #fff; border: none; cursor: pointer; font-weight: 600; }
-        button:hover { opacity: 0.92; }
-        .btn-warn { background: #d97706; }
-        .btn-peligro { background: #dc2626; }
-        .btn-ok { background: #15803d; }
-        .badge { display: inline-block; padding: 0.2rem 0.55rem; border-radius: 10px; font-size: 0.78rem; font-weight: 600; }
-        .badge-activo { background: #d1fae5; color: #065f46; }
-        table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-        th, td { padding: 0.65rem; border-bottom: 1px solid #334155; text-align: left; vertical-align: middle; }
-        .msg, .err { padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; }
-    </style>
     <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
 </head>
 <body class="superadmin-bg">
@@ -56,7 +26,7 @@
             <div><strong>{{ user.nombre_completo }}</strong> (Administrador de Sistema)</div>
             <div class="topbar-actions">
                 <a href="/cambiar-password" class="btn-topbar-sec">Cambiar mi contraseña</a>
-                <form method="post" action="/logout" style="margin: 0;">
+                <form method="post" action="/logout" class="m-0">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <button type="submit">Cerrar sesión</button>
                 </form>
@@ -65,30 +35,23 @@
 
         <div class="header-row">
             <h1>Gestión de Usuarios y Roles</h1>
-            <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
-                <a href="/admin/respaldos" class="btn-auditoria" style="background: #0284c7; border-color: #38bdf8;">Respaldos BD</a>
-                <a href="/admin/auditoria" class="btn-auditoria">Ver Registro de Auditoría</a>
+            <div class="row">
+                <a href="/admin/tarifas" class="btn-nav btn-nav-violeta">Tarifas y Planes</a>
+                <a href="/admin/respaldos" class="btn-nav btn-nav-azul">Respaldos BD</a>
+                <a href="/admin/auditoria" class="btn-nav btn-nav-verde">Ver Registro de Auditoría</a>
             </div>
         </div>
 
         <div class="guide">
             <strong>Paso a paso para configurar tu clínica:</strong>
             1) Crea una cuenta individual para cada recepcionista (rol <strong>Administrativo</strong>) y para cada médico (rol <strong>Veterinario</strong>).
-            2) Puedes corregir el nombre de usuario, el nombre completo, cambiar el rol, activar/desactivar cuentas o usar el botón naranja <strong>Resetear clave</strong>; todos los cambios se aplican en tiempo real y quedan en la auditoría.
+            2) Puedes corregir el nombre de usuario, el nombre completo, cambiar el rol, activar/desactivar cuentas, ajustar las <strong>Tarifas y Planes</strong> o usar el botón naranja <strong>Resetear clave</strong>; todos los cambios se aplican en tiempo real y quedan en la auditoría.
         </div>
 
         {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
         {% if error %}<div class="err">{{ error }}</div>{% endif %}
 
-        {% if clave_temporal %}
-        <div class="msg" style="border: 2px solid #f59e0b; background: #422006; color: #fde68a;">
-            <strong>Clave temporal de {{ clave_temporal.usuario }}:</strong>
-            <code style="font-size: 1.05rem; background: #1c1917; padding: 0.15rem 0.5rem; border-radius: 4px;">{{ clave_temporal.clave }}</code>
-            <p style="margin: 0.5rem 0 0 0;">Esta clave se muestra <strong>una sola vez</strong>. Entrégala al usuario: el sistema le exigirá cambiarla al iniciar sesión.</p>
-        </div>
-        {% endif %}
-
-        <div class="card">
+        <div class="card card-scroll">
             <h3>1. Crear Nuevo Usuario</h3>
             <form method="post" action="/admin/usuarios/nuevo">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -120,13 +83,13 @@
                         <small class="help"><strong>Admin:</strong> altas y caja. <strong>Vet:</strong> consultas y alertas médicas.</small>
                     </div>
                 </div>
-                <button type="submit" style="margin-top: 1rem;">Crear Usuario</button>
+                <button type="submit" class="mt-md">Crear Usuario</button>
             </form>
         </div>
 
-        <div class="card">
+        <div class="card card-scroll">
             <h3>2. Usuarios Registrados</h3>
-            <p class="help" style="margin-top: 0;">Desde aquí puedes editar el usuario, el nombre completo, cambiar el rol, activar/desactivar cuentas o restablecer contraseñas.</p>
+            <p class="help mt-0">Desde aquí puedes editar el usuario, el nombre completo, cambiar el rol, activar/desactivar cuentas o restablecer contraseñas.</p>
             <table>
                 <thead>
                     <tr>
@@ -141,17 +104,17 @@
                     {% for u in usuarios %}
                     <tr>
                         <td>
-                            <form method="post" action="/admin/usuarios/{{ u.id }}/username" style="display: flex; gap: 0.4rem; align-items: center;">
+                            <form method="post" action="/admin/usuarios/{{ u.id }}/username" class="row-sm m-0">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <input type="text" name="username" value="{{ u.username }}" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" required style="width: 115px;">
-                                <button type="submit">Guardar</button>
+                                <input type="text" name="username" value="{{ u.username }}" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" required class="w-115">
+                                <button type="submit" class="btn-sm">Guardar</button>
                             </form>
                         </td>
                         <td>
-                            <form method="post" action="/admin/usuarios/{{ u.id }}/nombre" style="display: flex; gap: 0.4rem; align-items: center;">
+                            <form method="post" action="/admin/usuarios/{{ u.id }}/nombre" class="row-sm m-0">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <input type="text" name="nombre_completo" value="{{ u.nombre_completo }}" minlength="2" maxlength="120" required style="min-width: 165px;">
-                                <button type="submit">Guardar</button>
+                                <input type="text" name="nombre_completo" value="{{ u.nombre_completo }}" minlength="2" maxlength="120" required class="min-w-165">
+                                <button type="submit" class="btn-sm">Guardar</button>
                             </form>
                         </td>
                         <td>
@@ -169,13 +132,13 @@
                             {% if u.rol == 'SUPERADMIN' %}
                                 <small class="help">Rol protegido</small>
                             {% else %}
-                                <form method="post" action="/admin/usuarios/{{ u.id }}/rol" style="display: flex; gap: 0.4rem;">
+                                <form method="post" action="/admin/usuarios/{{ u.id }}/rol" class="row-sm m-0">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <select name="rol">
                                         <option value="ADMIN" {% if u.rol == 'ADMIN' %}selected{% endif %}>Administrativo</option>
                                         <option value="VET" {% if u.rol == 'VET' %}selected{% endif %}>Veterinario</option>
                                     </select>
-                                    <button type="submit">Guardar</button>
+                                    <button type="submit" class="btn-sm">Guardar</button>
                                 </form>
                             {% endif %}
                         </td>
@@ -183,14 +146,14 @@
                             {% if u.rol == 'SUPERADMIN' %}
                                 <small class="help">Usar "Cambiar mi contraseña"</small>
                             {% else %}
-                                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
-                                    <form method="post" action="/admin/usuarios/{{ u.id }}/reset-password" data-confirm="¿Generar una nueva contraseña temporal para {{ u.username }}?" onsubmit="return confirm(this.dataset.confirm);">
+                                <div class="row-sm">
+                                    <form method="post" action="/admin/usuarios/{{ u.id }}/reset-password" class="m-0" data-confirm="¿Generar una nueva contraseña temporal para {{ u.username }}?">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                        <button type="submit" class="btn-warn">Resetear clave</button>
+                                        <button type="submit" class="btn-warn btn-sm">Resetear clave</button>
                                     </form>
-                                    <form method="post" action="/admin/usuarios/{{ u.id }}/estado" data-confirm="¿Seguro que deseas {{ 'desactivar' if u.activo else 'activar' }} la cuenta de {{ u.username }}?" onsubmit="return confirm(this.dataset.confirm);">
+                                    <form method="post" action="/admin/usuarios/{{ u.id }}/estado" class="m-0" data-confirm="¿Seguro que deseas {{ 'desactivar' if u.activo else 'activar' }} la cuenta de {{ u.username }}?">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                        <button type="submit" class="{{ 'btn-peligro' if u.activo else 'btn-ok' }}">
+                                        <button type="submit" class="btn-sm {{ 'btn-peligro' if u.activo else 'btn-ok' }}">
                                             {{ 'Desactivar' if u.activo else 'Activar' }}
                                         </button>
                                     </form>
@@ -203,5 +166,7 @@
             </table>
         </div>
     </div>
+
+    <script src="/static/app.js?v={{ asset_v }}" defer></script>
 </body>
 </html>
